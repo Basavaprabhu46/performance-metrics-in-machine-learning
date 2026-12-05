@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Where do you draw the line? — concept screen</title>
+<style>
+  :root{
+    --bg:#0B0D10; --panel:#10131A; --ink:#F2EEE6; --muted:#8B93A1; --faint:#5E6673;
+    --line:rgba(255,255,255,.07);
+    --blue:#6EA8FE; --green:#4ADE80; --violet:#C084FC; --gold:#FBBF24;
+    --amber:#FBBF24; --rose:#FB7185; --slate:#94A3B8;
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+    --mono:"SF Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+    --sans:ui-sans-serif,-apple-system,"SF Pro Text","Inter",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{
+    background:#08090C; color:var(--ink); font-family:var(--sans);
+    display:flex; align-items:center; justify-content:center; overflow:hidden;
+  }
+  #art{
+    width:1600px; height:1000px; flex:none; position:relative; overflow:hidden;
+    background:
+      radial-gradient(1200px 760px at 28% 8%, rgba(110,168,254,.07), transparent 62%),
+      radial-gradient(900px 700px at 88% 88%, rgba(192,132,252,.05), transparent 60%),
+      radial-gradient(700px 500px at 70% 30%, rgba(251,191,36,.03), transparent 60%),
+      var(--bg);
+    display:flex; flex-direction:column;
+    transform-origin:center center;
+  }
+
+  /* ── top bar ─────────────────────────────────────────────── */
+  .topbar{
+    height:64px; flex:none; display:flex; align-items:center; justify-content:space-between;
+    padding:0 32px; border-bottom:1px solid rgba(255,255,255,.06);
+  }
+  .brand{display:flex; align-items:center; gap:10px;}
+  .brand .mark{width:9px;height:9px;border-radius:50%;background:var(--gold);box-shadow:0 0 14px rgba(251,191,36,.65);}
+  .brand .name{font-family:var(--serif);font-style:italic;font-size:15px;color:#CFC9BD;letter-spacing:.01em;}
+  .act{display:flex;flex-direction:column;align-items:center;gap:7px;}
+  .act .label{font-size:9px;letter-spacing:.24em;color:var(--muted);text-transform:uppercase;}
+  .steps{display:flex;gap:6px;align-items:center;}
+  .steps i{display:block;width:14px;height:3px;border-radius:2px;background:#242A33;}
+  .steps i.done{background:#8C7A36;}
+  .steps i.now{background:var(--blue);width:24px;box-shadow:0 0 12px rgba(110,168,254,.65);}
+  .meta{display:flex;align-items:center;gap:18px;}
+  .count{font-family:var(--mono);font-size:11px;letter-spacing:.08em;color:var(--faint);}
+  .count b{color:var(--ink);font-weight:400;}
+  .keyhint{font-size:10px;color:#4E5563;letter-spacing:.04em;display:flex;align-items:center;gap:6px;}
+  kbd{
+    font-family:var(--mono);font-size:9.5px;color:#9AA3B2;background:#141821;
+    border:1px solid rgba(255,255,255,.09);border-bottom-width:2px;border-radius:4px;
+    padding:2px 5px;line-height:1;
+  }
+
+  /* ── main ────────────────────────────────────────────────── */
+  main{flex:1;display:flex;flex-direction:column;padding:24px;gap:16px;min-height:0;}
+  .stage{flex:1;display:grid;grid-template-columns:1fr 392px;gap:24px;min-height:0;}
+
+  .field{position:relative;min-width:0;}
+  .field svg{width:100%;height:100%;display:block;}
+  .field text{font-family:var(--sans);}
+
+  /* ── right panel ─────────────────────────────────────────── */
+  .panel{
+    height:100%;background:linear-gradient(180deg,#10131A,#0D1016);
+    border:1px solid var(--line);border-radius:18px;padding:20px;
+    display:flex;flex-direction:column;gap:16px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.035);
+  }
+  .panel .phead{display:flex;align-items:baseline;justify-content:space-between;}
+  .eyebrow{font-size:9px;letter-spacing:.22em;text-transform:uppercase;color:var(--muted);}
+  .tsmall{font-family:var(--mono);font-size:10.5px;color:var(--blue);letter-spacing:.04em;}
+  .subnote{font-size:10.5px;color:var(--faint);letter-spacing:.02em;}
+  .mcols{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 2px;margin-top:-6px;
+         font-size:9px;letter-spacing:.18em;text-transform:uppercase;color:var(--faint);}
+  .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .cell{
+    border:1px solid;border-radius:12px;padding:12px 13px;min-height:100px;
+    display:flex;flex-direction:column;justify-content:space-between;
+  }
+  .cell .tag{font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;opacity:.85;}
+  .cell .num{font-family:var(--mono);font-size:27px;font-variant-numeric:tabular-nums;line-height:1;}
+  .cell.tp{background:linear-gradient(160deg,rgba(74,222,128,.14),rgba(74,222,128,.04));border-color:rgba(74,222,128,.28);color:#B9F5CE;}
+  .cell.tp .num{color:#7BEBA0;}
+  .cell.fn{background:linear-gradient(160deg,rgba(251,113,133,.14),rgba(251,113,133,.04));border-color:rgba(251,113,133,.28);color:#F7C3CB;}
+  .cell.fn .num{color:#FB8DA0;}
+  .cell.fp{background:linear-gradient(160deg,rgba(251,191,36,.14),rgba(251,191,36,.04));border-color:rgba(251,191,36,.28);color:#F4DFA8;}
+  .cell.fp .num{color:#F6C85F;}
+  .cell.tn{background:linear-gradient(160deg,rgba(148,163,184,.12),rgba(148,163,184,.03));border-color:rgba(148,163,184,.22);color:#C3CBD8;}
+  .cell.tn .num{color:#D7DEE9;}
+
+  .metrics{margin-top:2px;display:flex;flex-direction:column;gap:13px;}
+  .mrow .top{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:6px;}
+  .mrow .name{font-size:11.5px;letter-spacing:.02em;color:#B9C1CE;}
+  .mrow .val{font-family:var(--mono);font-size:13px;font-variant-numeric:tabular-nums;}
+  .bar{height:4px;border-radius:3px;background:#1B2029;overflow:hidden;}
+  .bar i{display:block;height:100%;border-radius:3px;}
+  .mP .val{color:var(--blue);} .mP .bar i{background:linear-gradient(90deg,#3E74C9,#6EA8FE);}
+  .mR .val{color:var(--green);} .mR .bar i{background:linear-gradient(90deg,#258B4E,#4ADE80);}
+  .mF .val{color:var(--violet);} .mF .bar i{background:linear-gradient(90deg,#7C4DAD,#C084FC);}
+
+  .trick{
+    margin-top:auto;border:1px solid rgba(255,255,255,.07);border-radius:12px;
+    padding:13px 14px;background:rgba(255,255,255,.018);
+  }
+  .trick .k{font-size:8.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--faint);margin-bottom:6px;}
+  .trick p{margin:0;font-family:var(--serif);font-size:13px;line-height:1.45;color:#A7AFBD;font-style:italic;}
+  .trick p b{color:#E6E0D4;font-style:normal;}
+
+  /* ── lesson card ─────────────────────────────────────────── */
+  .lesson{
+    flex:none;height:160px;display:grid;grid-template-columns:1fr 176px 236px;align-items:center;gap:26px;
+    padding:22px 28px;border-radius:18px;
+    background:linear-gradient(180deg,rgba(19,22,29,.97),rgba(14,17,23,.97));
+    border:1px solid rgba(255,255,255,.085);
+    box-shadow:0 24px 60px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.045);
+  }
+  .lesson .copy{min-width:0;}
+  .lesson .eyebrow{color:var(--blue);margin-bottom:8px;}
+  .lesson h1{
+    margin:0 0 10px;font-family:var(--serif);font-weight:400;font-size:27px;line-height:1.12;
+    letter-spacing:-.005em;color:var(--ink);
+  }
+  .formula{font-family:var(--serif);font-size:15.5px;color:#98A1B0;}
+  .formula .v{font-style:italic;color:#DAD4C8;}
+  .formula .tp{color:var(--green);font-style:italic;}
+  .formula .fp{color:var(--gold);font-style:italic;}
+  .formula .res{font-family:var(--mono);font-style:normal;color:var(--blue);font-size:14.5px;}
+
+  .bignum{text-align:right;border-left:1px solid rgba(255,255,255,.08);padding-left:24px;}
+  .bignum .n{font-family:var(--mono);font-size:46px;line-height:1;color:var(--blue);letter-spacing:-.02em;font-variant-numeric:tabular-nums;}
+  .bignum .l{font-size:8.5px;letter-spacing:.22em;text-transform:uppercase;color:var(--muted);margin-top:7px;}
+  .bignum .s{font-family:var(--mono);font-size:10px;color:var(--faint);margin-top:3px;}
+
+  .actions{display:flex;flex-direction:column;gap:9px;}
+  .btns{display:flex;gap:9px;}
+  .btn{
+    height:40px;border-radius:999px;font-size:12.5px;font-family:var(--sans);
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;
+    border:1px solid transparent;padding:0 16px;
+  }
+  .btn.ghost{background:transparent;border-color:rgba(255,255,255,.14);color:#CFC9BD;}
+  .btn.primary{background:var(--blue);border-color:var(--blue);color:#07101F;font-weight:600;
+               box-shadow:0 8px 22px rgba(110,168,254,.28);flex:1;}
+  .keyline{display:flex;align-items:center;justify-content:flex-end;gap:6px;font-size:9.5px;color:#4E5563;letter-spacing:.04em;}
+</style>
+</head>
+<body>
+<div id="art">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="mark"></span>
+      <span class="name">where do you draw the line?</span>
+    </div>
+
+    <div class="act">
+      <div class="label">Act II · The balance</div>
+      <div class="steps">
+        <i class="done"></i><i class="done"></i><i class="now"></i>
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      </div>
+    </div>
+
+    <div class="meta">
+      <div class="count"><b>03</b> / 13</div>
+      <div class="keyhint"><kbd>←</kbd><kbd>→</kbd> navigate</div>
+    </div>
+  </header>
+
+  <main>
+    <div class="stage">
+      <div class="field"><svg id="field" viewBox="0 0 1136 712" xmlns="http://www.w3.org/2000/svg"></svg></div>
+
+      <aside class="panel">
+        <div class="phead">
+          <div class="eyebrow">The four outcomes</div>
+          <div class="tsmall" id="tChip">t = 0.45</div>
+        </div>
+        <div class="subnote">Hover a cell to light up its dots.</div>
+
+        <div class="mcols"><span>flagged</span><span>cleared</span></div>
+        <div class="mgrid">
+          <div class="cell tp"><div class="tag">TP · caught</div><div class="num" id="nTP">–</div></div>
+          <div class="cell fn"><div class="tag">FN · missed</div><div class="num" id="nFN">–</div></div>
+          <div class="cell fp"><div class="tag">FP · false alarm</div><div class="num" id="nFP">–</div></div>
+          <div class="cell tn"><div class="tag">TN · cleared</div><div class="num" id="nTN">–</div></div>
+        </div>
+
+        <div class="metrics">
+          <div class="mrow mP">
+            <div class="top"><span class="name">Precision</span><span class="val" id="vP">–</span></div>
+            <div class="bar"><i id="bP" style="width:0%"></i></div>
+          </div>
+          <div class="mrow mR">
+            <div class="top"><span class="name">Recall</span><span class="val" id="vR">–</span></div>
+            <div class="bar"><i id="bR" style="width:0%"></i></div>
+          </div>
+          <div class="mrow mF">
+            <div class="top"><span class="name">F1</span><span class="val" id="vF">–</span></div>
+            <div class="bar"><i id="bF" style="width:0%"></i></div>
+          </div>
+        </div>
+
+        <div class="trick">
+          <div class="k">The trick</div>
+          <p>Precision and recall pull in opposite directions. <b>Chapter 5</b> is where you feel it in your hand.</p>
+        </div>
+      </aside>
+    </div>
+
+    <section class="lesson">
+      <div class="copy">
+        <div class="eyebrow">Chapter 3 · Precision</div>
+        <h1>When the alarm rings, how often is it real?</h1>
+        <div class="formula">
+          <span class="v">precision</span> =
+          <span class="tp">TP</span> / (<span class="tp">TP</span> + <span class="fp">FP</span>) =
+          <span id="fTP">–</span> / <span id="fDen">–</span> ≈ <span class="res" id="fP">–</span>
+        </div>
+      </div>
+
+      <div class="bignum">
+        <div class="n" id="bigP">–</div>
+        <div class="l">Precision · now</div>
+        <div class="s" id="bigSub">threshold 0.45</div>
+      </div>
+
+      <div class="actions">
+        <div class="btns">
+          <button class="btn ghost">← Back</button>
+          <button class="btn primary">Next →</button>
+        </div>
+        <div class="keyline"><kbd>space</kbd> to continue</div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+(function () {
+  const W = 1136, H = 712;
+  const axisY = 420, x0 = 44, x1 = 1104;
+  const T = 0.45;
+  const X = v => x0 + v * (x1 - x0);
+
+  // deterministic RNG
+  function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+  const rnd = mulberry32(11);
+  function gauss(){let u=0,v=0;while(u===0)u=rnd();while(v===0)v=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
+  const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+
+  let dots="", tp=0, fn=0, fp=0, tn=0;
+  function addDots(n, mean, sd, cls, r){
+    for(let i=0;i<n;i++){
+      const s = clamp(mean + sd*gauss(), 0.015, 0.985);
+      const y = clamp(axisY + gauss()*34, axisY-84, axisY+84);
+      const x = X(s);
+      const positive = s > T;
+      if(cls==="pos"){ positive ? tp++ : fn++; } else { positive ? fp++ : tn++; }
+      dots += '<circle class="'+(positive?"lit":"dim")+'" cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+
+              '" r="'+r+'" fill="'+(cls==="pos"?"#FBBF24":"#7F8896")+'"/>';
+    }
+  }
+  // healthy (negative) first, then sick on top
+  addDots(260, 0.34, 0.17, "neg", 2.6);
+  addDots(160, 0.60, 0.18, "pos", 3.5);
+
+  const P = tp/(tp+fp), R = tp/(tp+fn), F = 2*P*R/(P+R);
+
+  const grid = [0,.25,.5,.75,1].map(t=>{
+    const x = X(t);
+    return '<line x1="'+x+'" y1="150" x2="'+x+'" y2="505" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>'+
+           '<line x1="'+x+'" y1="415" x2="'+x+'" y2="425" stroke="rgba(242,238,230,0.35)" stroke-width="1"/>'+
+           '<text x="'+x+'" y="530" fill="#5E6673" font-size="10" font-family="SF Mono,Menlo,monospace" text-anchor="middle">'+
+           t.toFixed(2)+'</text>';
+  }).join("");
+
+  const svg =
+    '<defs>'+
+      '<radialGradient id="glow">'+
+        '<stop offset="0" stop-color="#6EA8FE" stop-opacity="0.16"/>'+
+        '<stop offset="0.55" stop-color="#6EA8FE" stop-opacity="0.05"/>'+
+        '<stop offset="1" stop-color="#6EA8FE" stop-opacity="0"/>'+
+      '</radialGradient>'+
+    '</defs>'+
+    // top legend
+    '<text x="44" y="112" fill="#6B7482" font-size="9.5" letter-spacing="3" font-family="ui-sans-serif,system-ui">CLEARED</text>'+
+    '<text x="1092" y="112" fill="#6EA8FE" font-size="9.5" letter-spacing="3" text-anchor="end" font-family="ui-sans-serif,system-ui">FLAGGED →</text>'+
+    '<circle cx="52" cy="140" r="4.2" fill="#FBBF24"/>'+
+    '<text x="66" y="144" fill="#8B93A1" font-size="11" font-family="ui-sans-serif,system-ui">actually sick</text>'+
+    '<circle cx="52" cy="164" r="3.2" fill="#7F8896"/>'+
+    '<text x="66" y="168" fill="#8B93A1" font-size="11" font-family="ui-sans-serif,system-ui">actually healthy</text>'+
+    '<text x="1092" y="168" fill="#4E5563" font-size="10.5" font-style="italic" text-anchor="end" font-family="Iowan Old Style,Georgia,serif">one dot = one patient</text>'+
+    // grid
+    grid+
+    '<line x1="44" y1="420" x2="1104" y2="420" stroke="rgba(242,238,230,0.26)" stroke-width="1"/>'+
+    // threshold glow
+    '<circle cx="'+X(T)+'" cy="420" r="250" fill="url(#glow)"/>'+
+    // dots
+    '<g id="dots">'+dots+'</g>'+
+    // threshold line
+    '<line x1="'+X(T)+'" y1="150" x2="'+X(T)+'" y2="505" stroke="#6EA8FE" stroke-width="1.4" opacity="0.95" style="filter:drop-shadow(0 0 7px rgba(110,168,254,.7))"/>'+
+    // handle
+    '<circle cx="'+X(T)+'" cy="420" r="8.5" fill="#0B0D10" stroke="#6EA8FE" stroke-width="2"/>'+
+    '<path d="M'+(X(T)-2)+' 416v8M'+(X(T)+2)+' 416v8" stroke="#6EA8FE" stroke-width="1.3" stroke-linecap="round"/>'+
+    // threshold pill
+    '<rect x="'+(X(T)-47)+'" y="444" width="94" height="22" rx="11" fill="#12151B" stroke="rgba(110,168,254,.35)"/>'+
+    '<text x="'+X(T)+'" y="459" fill="#8FBCFF" font-size="10.5" font-family="SF Mono,Menlo,monospace" text-anchor="middle">threshold '+T.toFixed(2)+'</text>'+
+    // axis caption
+    '<text x="44" y="572" fill="#5E6673" font-size="10.5" font-family="ui-sans-serif,system-ui">model score →</text>'+
+    // interaction hint fills the lower stage
+    '<text x="44" y="646" fill="#6B7482" font-size="13" font-style="italic" font-family="Iowan Old Style,Georgia,serif">Drag the line. Every number on the right changes with it.</text>';
+
+  document.getElementById("field").innerHTML = svg;
+
+  // numbers
+  const set=(id,v)=>{document.getElementById(id).textContent=v;};
+  set("nTP",tp); set("nFN",fn); set("nFP",fp); set("nTN",tn);
+  set("vP",P.toFixed(2)); set("vR",R.toFixed(2)); set("vF",F.toFixed(2));
+  document.getElementById("bP").style.width=(P*100).toFixed(1)+"%";
+  document.getElementById("bR").style.width=(R*100).toFixed(1)+"%";
+  document.getElementById("bF").style.width=(F*100).toFixed(1)+"%";
+  set("fTP",tp); set("fDen",tp+fp); set("fP",P.toFixed(2));
+  set("bigP",P.toFixed(2));
+  set("bigSub","threshold "+T.toFixed(2));
+  set("tChip","t = "+T.toFixed(2));
+
+  // dot emphasis
+  const style=document.createElement("style");
+  style.textContent =
+    ".lit{opacity:.95}.dim{opacity:.22}"+
+    "#dots circle{filter:drop-shadow(0 0 3px rgba(251,191,36,.18))}";
+  document.head.appendChild(style);
+
+  // scale artboard to fit any pane
+  function fit(){
+    const s = Math.min(window.innerWidth/W0, window.innerHeight/H0);
+    document.getElementById("art").style.transform = "scale("+s+")";
+  }
+  const W0 = 1600, H0 = 1000;
+  fit();
+  addEventListener("resize", fit);
+})();
+</script>
+</body>
+</html>

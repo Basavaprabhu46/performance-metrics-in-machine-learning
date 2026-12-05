@@ -1,0 +1,1957 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Where do you draw the line? — an interactive guide to precision, recall &amp; F1</title>
+<style>
+  :root{
+    --bg:#0B0D10; --panel:#10131A; --ink:#F2EEE6; --muted:#8B93A1; --faint:#5E6673;
+    --line:rgba(255,255,255,.07); --line2:rgba(255,255,255,.12);
+    --blue:#6EA8FE; --green:#4ADE80; --violet:#C084FC; --gold:#FBBF24;
+    --amber:#FBBF24; --rose:#FB7185; --slate:#94A3B8;
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+    --mono:"SF Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+    --sans:ui-sans-serif,-apple-system,"SF Pro Text","Inter",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{
+    background:
+      radial-gradient(1100px 700px at 26% 4%, rgba(110,168,254,.06), transparent 60%),
+      radial-gradient(900px 700px at 92% 92%, rgba(192,132,252,.045), transparent 60%),
+      var(--bg);
+    color:var(--ink); font-family:var(--sans); overflow:hidden;
+  }
+  button{font-family:inherit;}
+  :focus-visible{outline:2px solid rgba(110,168,254,.7);outline-offset:2px;border-radius:6px;}
+  .hidden{display:none !important;}
+  kbd{font-family:var(--mono);font-size:9.5px;color:#9AA3B2;background:#141821;
+      border:1px solid rgba(255,255,255,.09);border-bottom-width:2px;border-radius:4px;
+      padding:2px 5px;line-height:1;}
+
+  #app{height:100vh;display:flex;flex-direction:column;}
+
+  /* ── top bar ─────────────────────────────────────────── */
+  .topbar{height:60px;flex:none;display:flex;align-items:center;justify-content:space-between;
+          padding:0 28px;border-bottom:1px solid rgba(255,255,255,.06);gap:20px;}
+  .brand{display:flex;align-items:center;gap:10px;min-width:0;}
+  .brand .mark{width:9px;height:9px;border-radius:50%;background:var(--gold);
+               box-shadow:0 0 14px rgba(251,191,36,.6);flex:none;}
+  .brand .name{font-family:var(--serif);font-style:italic;font-size:15px;color:#CFC9BD;
+               white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .actwrap{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;}
+  .actwrap .label{font-size:8.5px;letter-spacing:.24em;color:var(--muted);text-transform:uppercase;white-space:nowrap;}
+  .ticks{display:flex;gap:5px;align-items:center;}
+  .ticks i{display:block;width:12px;height:3px;border-radius:2px;background:#242A33;cursor:pointer;
+           transition:background .2s,width .2s;}
+  .ticks i:hover{background:#3A4350;}
+  .ticks i.done{background:#7A6A30;}
+  .ticks i.now{background:var(--blue);width:22px;box-shadow:0 0 10px rgba(110,168,254,.55);}
+  .meta{display:flex;align-items:center;gap:16px;flex:none;}
+  .count{font-family:var(--mono);font-size:11px;letter-spacing:.06em;color:var(--faint);}
+  .count b{color:var(--ink);font-weight:400;}
+  .keyhint{font-size:10px;color:#4E5563;display:flex;align-items:center;gap:5px;}
+
+  /* ── main layout ─────────────────────────────────────── */
+  main{flex:1;display:flex;flex-direction:column;padding:18px 24px 20px;gap:14px;min-height:0;}
+  .stage{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 372px;gap:20px;min-height:0;}
+
+  .vizWrap{position:relative;min-width:0;min-height:0;}
+  #viz{width:100%;height:100%;display:block;overflow:visible;}
+  #viz text{font-family:var(--sans);}
+  .dot{transition:opacity .32s ease;}
+  .dot[data-lit="0"]{opacity:.16;}
+  .dot[data-lit="1"]{opacity:.95;}
+  #viz[data-focus="tp"] .dot:not([data-state="tp"]),
+  #viz[data-focus="fn"] .dot:not([data-state="fn"]),
+  #viz[data-focus="fp"] .dot:not([data-state="fp"]),
+  #viz[data-focus="tn"] .dot:not([data-state="tn"]){opacity:.055 !important;}
+  #viz[data-focus="tp"] .dot[data-state="tp"],
+  #viz[data-focus="fn"] .dot[data-state="fn"],
+  #viz[data-focus="fp"] .dot[data-state="fp"],
+  #viz[data-focus="tn"] .dot[data-state="tn"]{opacity:1 !important;}
+  #viz[data-focus="pos"] .dot[data-pos="0"]{opacity:.045 !important;}
+  #viz[data-focus="pos"] .dot[data-pos="1"]{opacity:1 !important;}
+  #viz[data-focus="flagged"] .dot[data-lit="0"]{opacity:.05 !important;}
+  #viz[data-focus="flagged"] .dot[data-lit="1"]{opacity:1 !important;}
+  .thr-line{stroke:#6EA8FE;stroke-width:1.4;filter:drop-shadow(0 0 7px rgba(110,168,254,.75));}
+  .thr-knob{fill:#0B0D10;stroke:#6EA8FE;stroke-width:2;cursor:ew-resize;}
+  .thr-grip{stroke:#6EA8FE;stroke-width:1.3;stroke-linecap:round;}
+  .thr-pill{fill:#12151B;stroke:rgba(110,168,254,.35);}
+  .thr-hit{cursor:ew-resize;touch-action:none;}
+  #thrGroup{touch-action:none;}
+
+  /* ── control bar (floating over viz) ─────────────────── */
+  .controls{
+    position:absolute;left:14px;right:14px;bottom:12px;
+    display:flex;align-items:center;gap:12px;padding:9px 14px;
+    background:rgba(15,18,25,.9);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+    border:1px solid rgba(255,255,255,.09);border-radius:14px;
+    box-shadow:0 14px 40px rgba(0,0,0,.4);
+    min-height:52px;z-index:5;
+  }
+  .controls .ctrl-label{font-size:8.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);white-space:nowrap;}
+  .controls .ctrl-val{font-family:var(--mono);font-size:12px;color:var(--ink);min-width:42px;text-align:right;}
+  .controls input[type=range]{flex:1;min-width:80px;margin:0;}
+  .chips{display:flex;gap:7px;flex-wrap:wrap;}
+  .chip{height:28px;padding:0 11px;border-radius:999px;border:1px solid rgba(255,255,255,.12);
+        background:rgba(255,255,255,.03);color:#B9C1CE;font-size:10.5px;cursor:pointer;white-space:nowrap;
+        transition:background .15s,border-color .15s,color .15s;}
+  .chip:hover{background:rgba(255,255,255,.07);color:#fff;}
+  .chip.on{border-color:rgba(110,168,254,.55);background:rgba(110,168,254,.12);color:#CFE2FF;}
+  .ctrl-group{display:flex;align-items:center;gap:7px;flex:1;min-width:0;}
+  .slider-mini{display:flex;align-items:center;gap:7px;flex:1;min-width:0;}
+  .slider-mini span{font-family:var(--mono);font-size:10px;color:var(--muted);min-width:30px;}
+  .slider-mini output{font-family:var(--mono);font-size:10.5px;min-width:34px;text-align:right;}
+  .supro{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;width:100%;}
+  .supcell{display:flex;flex-direction:column;gap:6px;min-width:0;}
+  .suplabel{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;white-space:nowrap;
+            overflow:hidden;text-overflow:ellipsis;}
+  .suplabel b{font-family:var(--mono);font-weight:400;color:var(--ink);letter-spacing:0;margin-left:4px;}
+
+  input[type=range]{-webkit-appearance:none;appearance:none;height:20px;background:transparent;cursor:pointer;}
+  input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:#242B36;}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;
+    border-radius:50%;background:var(--blue);border:2px solid #0B0D10;box-shadow:0 0 0 1px var(--blue);}
+  input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:#242B36;}
+  input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(--blue);border:2px solid #0B0D10;}
+  input.beta::-webkit-slider-thumb{background:var(--violet);box-shadow:0 0 0 1px var(--violet);}
+  input.cost::-webkit-slider-thumb{background:var(--gold);box-shadow:0 0 0 1px var(--gold);}
+  input.p1::-webkit-slider-thumb{background:var(--blue);box-shadow:0 0 0 1px var(--blue);}
+  input.p2::-webkit-slider-thumb{background:var(--green);box-shadow:0 0 0 1px var(--green);}
+  input.s1::-webkit-slider-thumb{background:var(--gold);box-shadow:0 0 0 1px var(--gold);}
+  input.s2::-webkit-slider-thumb{background:var(--violet);box-shadow:0 0 0 1px var(--violet);}
+  input.s3::-webkit-slider-thumb{background:var(--blue);box-shadow:0 0 0 1px var(--blue);}
+
+  /* ── rail ────────────────────────────────────────────── */
+  .rail{height:100%;background:linear-gradient(180deg,#10131A,#0D1016);border:1px solid var(--line);
+        border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:14px;min-height:0;
+        box-shadow:inset 0 1px 0 rgba(255,255,255,.035);overflow:hidden;}
+  .rail-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;}
+  .eyebrow{font-size:8.5px;letter-spacing:.22em;text-transform:uppercase;color:var(--muted);}
+  .rail-chip{font-family:var(--mono);font-size:10.5px;color:var(--blue);letter-spacing:.03em;white-space:nowrap;}
+  .rail-sub{font-size:10.5px;color:var(--faint);line-height:1.4;}
+  .mcols{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 2px;
+         font-size:8.5px;letter-spacing:.17em;text-transform:uppercase;color:var(--faint);margin-bottom:-2px;}
+  .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:9px;}
+  .cell{border:1px solid;border-radius:12px;padding:11px 12px;min-height:86px;
+        display:flex;flex-direction:column;justify-content:space-between;transition:opacity .3s;}
+  .cell .tag{font-size:8px;letter-spacing:.14em;text-transform:uppercase;opacity:.85;}
+  .cell .num{font-family:var(--mono);font-size:24px;font-variant-numeric:tabular-nums;line-height:1;}
+  .cell.tp{background:linear-gradient(160deg,rgba(74,222,128,.14),rgba(74,222,128,.04));border-color:rgba(74,222,128,.28);color:#B9F5CE;}
+  .cell.tp .num{color:#7BEBA0;}
+  .cell.fn{background:linear-gradient(160deg,rgba(251,113,133,.14),rgba(251,113,133,.04));border-color:rgba(251,113,133,.28);color:#F7C3CB;}
+  .cell.fn .num{color:#FB8DA0;}
+  .cell.fp{background:linear-gradient(160deg,rgba(251,191,36,.14),rgba(251,191,36,.04));border-color:rgba(251,191,36,.28);color:#F4DFA8;}
+  .cell.fp .num{color:#F6C85F;}
+  .cell.tn{background:linear-gradient(160deg,rgba(148,163,184,.12),rgba(148,163,184,.03));border-color:rgba(148,163,184,.22);color:#C3CBD8;}
+  .cell.tn .num{color:#D7DEE9;}
+
+  .metrics{display:flex;flex-direction:column;gap:11px;}
+  .mrow .top{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:5px;}
+  .mrow .name{font-size:11px;color:#B9C1CE;}
+  .mrow .val{font-family:var(--mono);font-size:12.5px;font-variant-numeric:tabular-nums;}
+  .bar{height:4px;border-radius:3px;background:#1B2029;overflow:hidden;}
+  .bar i{display:block;height:100%;border-radius:3px;width:0;transition:width .18s ease;}
+  .mP .val{color:var(--blue);} .mP .bar i{background:linear-gradient(90deg,#3E74C9,#6EA8FE);}
+  .mR .val{color:var(--green);} .mR .bar i{background:linear-gradient(90deg,#258B4E,#4ADE80);}
+  .mF .val{color:var(--violet);} .mF .bar i{background:linear-gradient(90deg,#7C4DAD,#C084FC);}
+  .mX .val{color:var(--gold);} .mX .bar i{background:linear-gradient(90deg,#8A6418,#FBBF24);}
+  #railExtra{display:flex;flex-direction:column;gap:10px;}
+
+  .trick{margin-top:auto;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:12px 13px;
+         background:rgba(255,255,255,.018);}
+  .trick .k{font-size:8px;letter-spacing:.2em;text-transform:uppercase;color:var(--faint);margin-bottom:5px;}
+  .trick p{margin:0;font-family:var(--serif);font-size:12.5px;line-height:1.45;color:#A7AFBD;font-style:italic;}
+  .trick p b{color:#E6E0D4;font-style:normal;}
+
+  .rail-empty{display:flex;flex-direction:column;gap:10px;justify-content:center;flex:1;color:var(--faint);}
+  .rail-empty .big{font-family:var(--serif);font-size:24px;color:#5E6673;font-style:italic;line-height:1.25;}
+
+  /* f1 / classes / quiz blocks */
+  .f1big{font-family:var(--mono);font-size:58px;line-height:1;color:var(--violet);letter-spacing:-.03em;}
+  .f1rows{display:flex;flex-direction:column;gap:8px;margin-top:4px;}
+  .f1row{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;color:var(--muted);}
+  .f1row b{font-family:var(--mono);font-weight:400;color:#D8D2C6;font-size:12px;}
+  .methods{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;}
+  .method{padding:8px 4px;border-radius:9px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.025);
+          color:#AEB6C4;font-size:10px;cursor:pointer;text-align:center;}
+  .method.on{border-color:rgba(192,132,252,.55);background:rgba(192,132,252,.12);color:#E8D5FA;}
+  .combo-val{font-family:var(--mono);font-size:44px;line-height:1;color:var(--violet);}
+  .combo-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px;}
+  .combo-grid .k{font-size:9px;color:var(--faint);text-transform:uppercase;letter-spacing:.12em;}
+  .combo-grid .v{font-family:var(--mono);font-size:15px;color:#E4DFD4;margin-top:2px;}
+  .scorebig{font-family:var(--mono);font-size:54px;line-height:1;color:var(--green);}
+  .quizdots{display:flex;gap:7px;margin:4px 0 2px;}
+  .quizdots i{width:11px;height:11px;border-radius:50%;border:1px solid #39424F;display:block;}
+  .quizdots i.ok{background:var(--green);border-color:var(--green);}
+  .quizdots i.no{background:var(--rose);border-color:var(--rose);}
+
+  /* ── lesson card ─────────────────────────────────────── */
+  .lesson{flex:none;display:grid;grid-template-columns:minmax(0,1fr) 168px 218px;align-items:center;gap:24px;
+          padding:18px 26px;border-radius:18px;min-height:154px;
+          background:linear-gradient(180deg,rgba(19,22,29,.97),rgba(14,17,23,.97));
+          border:1px solid rgba(255,255,255,.085);
+          box-shadow:0 22px 60px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.045);}
+  .lesson.nobig{grid-template-columns:minmax(0,1fr) 218px;}
+  .lesson.nobig .bignum{display:none;}
+  .lesson .copy{min-width:0;}
+  .lesson .eyebrow{color:var(--blue);margin-bottom:6px;}
+  .lesson h1{margin:0 0 7px;font-family:var(--serif);font-weight:400;font-size:25px;line-height:1.14;
+             letter-spacing:-.005em;color:var(--ink);}
+  .lesson .body{font-size:12.5px;line-height:1.5;color:#98A1B0;max-width:680px;margin:0;}
+  .formula{margin-top:8px;font-family:var(--serif);font-size:14.5px;color:#98A1B0;}
+  .formula .v{font-style:italic;color:#DAD4C8;}
+  .formula .tp{color:var(--green);font-style:italic;}
+  .formula .fp{color:var(--gold);font-style:italic;}
+  .formula .fn{color:var(--rose);font-style:italic;}
+  .formula .res{font-family:var(--mono);font-style:normal;color:var(--blue);font-size:13.5px;}
+
+  .bignum{text-align:right;border-left:1px solid rgba(255,255,255,.08);padding-left:20px;}
+  .bignum .n{font-family:var(--mono);font-size:40px;line-height:1;color:var(--blue);letter-spacing:-.02em;font-variant-numeric:tabular-nums;}
+  .bignum .l{font-size:8px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);margin-top:6px;}
+  .bignum .s{font-family:var(--mono);font-size:9.5px;color:var(--faint);margin-top:3px;}
+
+  .actions{display:flex;flex-direction:column;gap:8px;}
+  .btns{display:flex;gap:8px;}
+  .btn{height:38px;border-radius:999px;font-size:12.5px;display:inline-flex;align-items:center;justify-content:center;
+       gap:6px;cursor:pointer;border:1px solid transparent;padding:0 15px;transition:background .15s,border-color .15s,transform .1s;}
+  .btn:active{transform:translateY(1px);}
+  .btn.ghost{background:transparent;border-color:rgba(255,255,255,.14);color:#CFC9BD;}
+  .btn.ghost:hover{background:rgba(255,255,255,.05);}
+  .btn.primary{background:var(--blue);border-color:var(--blue);color:#07101F;font-weight:600;flex:1;
+               box-shadow:0 8px 22px rgba(110,168,254,.26);}
+  .btn.primary:hover{background:#8AB8FF;}
+  .btn.primary:disabled{opacity:.4;cursor:default;box-shadow:none;}
+  .keyline{display:flex;align-items:center;justify-content:flex-end;gap:6px;font-size:9px;color:#4E5563;}
+
+  /* ── quiz ────────────────────────────────────────────── */
+  #quiz{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:8px 6px 20px;overflow:auto;z-index:4;}
+  #quiz.hidden{display:none;}
+  .quizCard{width:100%;max-width:820px;margin:auto;padding:26px 28px;border:1px solid rgba(255,255,255,.08);
+            border-radius:18px;background:rgba(16,19,26,.75);}
+  .qhead{font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--blue);margin-bottom:12px;}
+  .qtext{font-family:var(--serif);font-size:24px;line-height:1.25;margin:0 0 18px;color:var(--ink);}
+  .opt{display:block;width:100%;text-align:left;padding:13px 15px;margin-bottom:9px;border-radius:11px;
+       border:1px solid rgba(255,255,255,.11);background:rgba(255,255,255,.02);color:#C9D0DB;
+       font-size:13px;line-height:1.4;cursor:pointer;transition:background .15s,border-color .15s;}
+  .opt:hover{background:rgba(255,255,255,.05);}
+  .opt .key{font-family:var(--mono);font-size:10px;color:var(--faint);margin-right:9px;}
+  .opt.ok{border-color:rgba(74,222,128,.55);background:rgba(74,222,128,.09);color:#C9F7D8;}
+  .opt.no{border-color:rgba(251,113,133,.55);background:rgba(251,113,133,.08);color:#F7CBD3;}
+  .opt:disabled{cursor:default;}
+  .feedback{margin-top:14px;padding:13px 16px 13px 16px;border-radius:10px;font-size:12.5px;line-height:1.5;
+            background:rgba(110,168,254,.055);border:1px solid rgba(110,168,254,.18);
+            border-left:3px solid rgba(110,168,254,.65);color:#AEB6C4;}
+  .feedback b{color:#E6E0D4;}
+  .recap{display:flex;flex-direction:column;gap:9px;margin:14px 0 18px;}
+  .recapRow{display:flex;gap:10px;align-items:flex-start;font-size:12.5px;color:#B7BFCC;line-height:1.45;}
+  .recapRow .mk{font-family:var(--mono);font-size:13px;width:18px;flex:none;}
+
+  /* ── responsive ──────────────────────────────────────── */
+  @media (max-width:1180px){
+    .stage{grid-template-columns:minmax(0,1fr) 330px;}
+    .lesson{grid-template-columns:minmax(0,1fr) 140px 196px;gap:16px;padding:16px 20px;}
+    .lesson h1{font-size:22px;}
+    .bignum .n{font-size:34px;}
+  }
+  @media (max-width:1080px){
+    body{overflow:auto;}
+    #app{height:auto;min-height:100vh;}
+    main{min-height:0;}
+    .stage{grid-template-columns:1fr;gap:12px;}
+    .vizWrap{min-height:500px;height:58vh;}
+    .rail{height:auto;overflow:visible;}
+    .rail .mgrid{grid-template-columns:1fr 1fr 1fr 1fr;}
+    .rail .cell{min-height:72px;}
+    .lesson{grid-template-columns:1fr;gap:14px;min-height:0;}
+    .lesson.nobig{grid-template-columns:1fr;}
+    .bignum{text-align:left;border-left:none;padding-left:0;display:flex;align-items:baseline;gap:12px;}
+    .bignum .l,.bignum .s{margin-top:0;}
+    .actions{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;}
+    .keyline{margin-left:auto;}
+    .topbar .keyhint{display:none;}
+  }
+  @media (max-width:640px){
+    main{padding:12px;}
+    .topbar{padding:0 14px;height:54px;}
+    .brand .name{font-size:13px;max-width:calc(100vw - 150px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    .actwrap{display:none;}
+    .ticks i{width:8px;}
+    .ticks i.now{width:16px;}
+    .stage{gap:10px;}
+    .vizWrap{height:46vh;min-height:360px;}
+    .rail .mgrid{grid-template-columns:1fr 1fr;}
+    .rail .cell{min-height:74px;}
+    .lesson h1{font-size:20px;}
+    .controls{flex-wrap:wrap;gap:8px;padding:8px 10px;left:8px;right:8px;}
+    .controls .chips{order:3;width:100%;}
+    .supro{gap:10px;}
+    .suplabel{font-size:8px;letter-spacing:.06em;}
+    .suplabel b{margin-left:2px;}
+    .count{display:none;}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{transition-duration:.01ms !important;animation-duration:.01ms !important;}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="mark"></span>
+      <span class="name">where do you draw the line?</span>
+    </div>
+    <div class="actwrap">
+      <div class="label" id="actLabel">Act I · The basics</div>
+      <div class="ticks" id="ticks"></div>
+    </div>
+    <div class="meta">
+      <div class="count"><b id="chNum">01</b> / 13</div>
+      <div class="keyhint"><kbd>←</kbd><kbd>→</kbd> navigate</div>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="vizWrap" id="vizWrap">
+        <svg id="viz" viewBox="0 0 1120 700" preserveAspectRatio="xMidYMin meet"
+             role="img" aria-label="Interactive visualisation of classification metrics"></svg>
+        <div id="quiz" class="hidden"></div>
+        <div id="controls" class="controls"></div>
+      </div>
+
+      <aside class="rail">
+        <div class="rail-head">
+          <span class="eyebrow" id="railTitle">The four outcomes</span>
+          <span class="rail-chip" id="railChip">t = 0.45</span>
+        </div>
+        <div class="rail-sub" id="railSub">Hover a cell to light up its dots.</div>
+
+        <div id="railMatrix" class="rail-block">
+          <div class="mcols"><span>flagged</span><span>cleared</span></div>
+          <div class="mgrid">
+            <div class="cell tp"><div class="tag">TP · caught</div><div class="num" id="nTP">–</div></div>
+            <div class="cell fn"><div class="tag">FN · missed</div><div class="num" id="nFN">–</div></div>
+            <div class="cell fp"><div class="tag">FP · false alarm</div><div class="num" id="nFP">–</div></div>
+            <div class="cell tn"><div class="tag">TN · cleared</div><div class="num" id="nTN">–</div></div>
+          </div>
+        </div>
+
+        <div id="railMetrics" class="metrics rail-block">
+          <div class="mrow mP"><div class="top"><span class="name">Precision</span><span class="val" id="vP">–</span></div><div class="bar"><i id="bP"></i></div></div>
+          <div class="mrow mR"><div class="top"><span class="name">Recall</span><span class="val" id="vR">–</span></div><div class="bar"><i id="bR"></i></div></div>
+          <div class="mrow mF"><div class="top"><span class="name">F1</span><span class="val" id="vF">–</span></div><div class="bar"><i id="bF"></i></div></div>
+        </div>
+
+        <div id="railExtra" class="rail-block"></div>
+
+        <div id="railPlain" class="rail-empty rail-block hidden">
+          <div class="big">No line yet.<br>The four cells don't exist until you draw one.</div>
+        </div>
+
+        <div id="railF1" class="rail-block hidden">
+          <div class="eyebrow" style="margin-bottom:8px;">F1 right now</div>
+          <div class="f1big" id="f1Big">0.00</div>
+          <div class="f1rows">
+            <div class="f1row"><span>arithmetic mean</span><b id="f1Arith">0.50</b></div>
+            <div class="f1row"><span>geometric mean</span><b id="f1Geo">0.00</b></div>
+            <div class="f1row"><span>F1 · harmonic</span><b id="f1Harm" style="color:var(--violet)">0.00</b></div>
+          </div>
+        </div>
+
+        <div id="railClasses" class="rail-block hidden">
+          <div class="eyebrow" style="margin-bottom:8px;">How to average</div>
+          <div class="methods">
+            <button class="method on" data-m="macro">Macro</button>
+            <button class="method" data-m="micro">Micro</button>
+            <button class="method" data-m="weighted">Weighted</button>
+          </div>
+          <div style="margin-top:16px;" class="eyebrow">Combined F1</div>
+          <div class="combo-val" id="comboF1">0.78</div>
+          <div class="combo-grid">
+            <div><div class="k">precision</div><div class="v" id="comboP">–</div></div>
+            <div><div class="k">recall</div><div class="v" id="comboR">–</div></div>
+          </div>
+        </div>
+
+        <div id="railQuiz" class="rail-block hidden">
+          <div class="eyebrow" style="margin-bottom:8px;">Your answers</div>
+          <div class="quizdots" id="quizDots"><i></i><i></i><i></i></div>
+          <div class="scorebig" id="quizScore" style="margin-top:12px;">0/3</div>
+          <div class="rail-sub" style="margin-top:8px;">Answers lock once you pick.</div>
+        </div>
+
+        <div class="trick" id="railNote">
+          <div class="k">The trick</div>
+          <p>Precision and recall pull in opposite directions. <b>Chapter 5</b> is where you feel it in your hand.</p>
+        </div>
+      </aside>
+    </section>
+
+    <section class="lesson">
+      <div class="copy">
+        <div class="eyebrow" id="eyebrow">Chapter 1 · The line</div>
+        <h1 id="headline">The model gives every patient a score.</h1>
+        <p class="body" id="body"></p>
+        <div class="formula" id="formula"></div>
+      </div>
+
+      <div class="bignum">
+        <div class="n" id="bigNum">–</div>
+        <div class="l" id="bigLabel">flagged</div>
+        <div class="s" id="bigSub">threshold 0.45</div>
+      </div>
+
+      <div class="actions">
+        <div class="btns">
+          <button class="btn ghost" id="btnBack">← Back</button>
+          <button class="btn primary" id="btnNext">Next →</button>
+        </div>
+        <div class="keyline"><kbd>space</kbd> to continue</div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ── tiny utils ─────────────────────────────────────────── */
+const $ = s => document.querySelector(s);
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const fmt = v => Number.isFinite(v) ? v.toFixed(2) : "—";
+const fmt3 = v => Number.isFinite(v) ? v.toFixed(3) : "—";
+const esc = s => String(s);
+
+/* ── deterministic data ─────────────────────────────────── */
+function mulberry32(a){
+  return function(){
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function gaussFrom(rnd){
+  return function(){
+    let u = 0, v = 0;
+    while (!u) u = rnd();
+    while (!v) v = rnd();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  };
+}
+function makeDataset(cfg){
+  const rnd = mulberry32(cfg.seed);
+  const g = gaussFrom(rnd);
+  const pts = [];
+  const draw = (mean, sd) => {
+    let v = mean;
+    for (let k = 0; k < 24; k++){
+      v = mean + g() * sd;
+      if (v > .02 && v < .98) break;
+    }
+    return clamp(v, .02, .98);
+  };
+  for (let i = 0; i < cfg.nPos; i++) pts.push({ s: draw(cfg.posMean, cfg.posSd), pos: true });
+  for (let i = 0; i < cfg.nNeg; i++) pts.push({ s: draw(cfg.negMean, cfg.negSd), pos: false });
+  const ds = { pos: cfg.nPos, neg: cfg.nNeg, n: cfg.nPos + cfg.nNeg, pts, seed: cfg.seed, name: cfg.name };
+  ds.curve = buildCurve(ds);
+  ds.auc = computeAUC(ds.curve);
+  ds.prauc = computePRAUC(ds.curve, ds.pos / ds.n);
+  return ds;
+}
+function counts(ds, t){
+  let tp = 0, fp = 0, fn = 0, tn = 0;
+  for (const p of ds.pts){
+    if (p.pos){ if (p.s > t) tp++; else fn++; }
+    else      { if (p.s > t) fp++; else tn++; }
+  }
+  return { tp, fp, fn, tn };
+}
+function met(ds, t){
+  const c = counts(ds, t);
+  const p = (c.tp + c.fp) > 0 ? c.tp / (c.tp + c.fp) : null;
+  const r = ds.pos > 0 ? c.tp / ds.pos : 0;
+  const f1 = (p !== null && (p + r) > 0) ? 2 * p * r / (p + r) : 0;
+  const acc = (c.tp + c.tn) / ds.n;
+  const flagged = c.tp + c.fp;
+  return Object.assign({}, c, { p, r, f1, acc, flagged });
+}
+function buildCurve(ds){
+  const rows = [];
+  for (let i = 0; i <= 200; i++){
+    const t = i / 200;
+    const m = met(ds, t);
+    rows.push({
+      t, p: m.p, r: m.r,
+      fpr: (m.fp + m.tn) ? m.fp / (m.fp + m.tn) : 0,
+      tpr: m.r
+    });
+  }
+  return rows;
+}
+function computeAUC(rows){
+  const pts = [[0,0]].concat(rows.map(x => [x.fpr, x.tpr])).concat([[1,1]]);
+  pts.sort((a,b) => a[0] - b[0]);
+  let area = 0;
+  for (let i = 1; i < pts.length; i++){
+    const dx = pts[i][0] - pts[i-1][0];
+    area += dx * (pts[i][1] + pts[i-1][1]) / 2;
+  }
+  return clamp(area, 0, 1);
+}
+function computePRAUC(rows, prevalence){
+  const pts = [[0,1]].concat(rows.filter(x => x.p !== null).map(x => [x.r, x.p])).concat([[1, prevalence]]);
+  pts.sort((a,b) => a[0] - b[0]);
+  let area = 0;
+  for (let i = 1; i < pts.length; i++){
+    const dx = pts[i][0] - pts[i-1][0];
+    area += dx * (pts[i][1] + pts[i-1][1]) / 2;
+  }
+  return clamp(area, 0, 1);
+}
+
+const DS = {
+  patients: makeDataset({ name:"patients", nPos:160, nNeg:260, posMean:.62, posSd:.17, negMean:.30, negSd:.17, seed:11 }),
+  emails:   makeDataset({ name:"emails",   nPos:30,  nNeg:970, posMean:.50, posSd:.22, negMean:.18, negSd:.16, seed:23 })
+};
+
+/* ── geometry ───────────────────────────────────────────── */
+const W = 1120, H = 700;
+const AXIS_Y = 400, FX0 = 64, FX1 = 1060;
+const XSCORE = s => FX0 + s * (FX1 - FX0);
+
+/* ── field scene ────────────────────────────────────────── */
+function dotsFor(ds, rndSeed){
+  const rnd = mulberry32(rndSeed);
+  const g = gaussFrom(rnd);
+  let out = "";
+  for (const p of ds.pts){
+    const y = AXIS_Y + clamp(g() * 54, -118, 118);
+    out += '<circle class="dot" data-s="' + p.s.toFixed(3) + '" data-pos="' + (p.pos ? 1 : 0) +
+           '" data-state="tn" data-lit="1" cx="' + XSCORE(p.s).toFixed(1) + '" cy="' + y.toFixed(1) +
+           '" r="' + (p.pos ? 3.1 : 2.4) + '" fill="' + (p.pos ? "#FBBF24" : "#7F8896") + '"/>';
+  }
+  return out;
+}
+
+function fieldSceneHTML(){
+  const ticks = [0,.25,.5,.75,1].map(t => {
+    const x = XSCORE(t);
+    return '<line x1="' + x + '" y1="168" x2="' + x + '" y2="540" stroke="rgba(255,255,255,.042)"/>' +
+           '<line x1="' + x + '" y1="395" x2="' + x + '" y2="405" stroke="rgba(242,238,230,.35)"/>' +
+           '<text x="' + x + '" y="560" fill="#5E6673" font-size="10" font-family="SF Mono,Menlo,monospace" text-anchor="middle">' + t.toFixed(2) + '</text>';
+  }).join("");
+
+  return '' +
+  '<g id="scene-field" class="scene">' +
+    '<g id="fieldStatic">' +
+      '<text x="64" y="102" fill="#6B7482" font-size="9.5" letter-spacing="3">CLEARED</text>' +
+      '<text x="1060" y="102" fill="#6EA8FE" font-size="9.5" letter-spacing="3" text-anchor="end">FLAGGED →</text>' +
+      '<circle cx="74" cy="200" r="4.2" fill="#FBBF24"/><text x="88" y="204" fill="#8B93A1" font-size="11">actually sick</text>' +
+      '<circle cx="74" cy="222" r="3.2" fill="#7F8896"/><text x="88" y="226" fill="#8B93A1" font-size="11">actually healthy</text>' +
+      '<text x="1060" y="226" fill="#4E5563" font-size="10.5" font-style="italic" text-anchor="end" font-family="Iowan Old Style,Georgia,serif">one dot = one patient</text>' +
+      ticks +
+      '<line x1="64" y1="400" x2="1060" y2="400" stroke="rgba(242,238,230,.26)"/>' +
+      '<text x="64" y="600" fill="#5E6673" font-size="10.5">model score →</text>' +
+    '</g>' +
+    '<g id="dotsPatients">' + dotsFor(DS.patients, 101) + '</g>' +
+    '<g id="dotsEmails" style="display:none">' + dotsFor(DS.emails, 202) + '</g>' +
+    '<g id="thrGroup" transform="translate(' + XSCORE(.45) + ',0)">' +
+      '<line class="thr-line" x1="0" y1="140" x2="0" y2="600"/>' +
+      '<rect class="thr-hit" x="-24" y="132" width="48" height="478" fill="transparent"/>' +
+      '<circle class="thr-knob" cx="0" cy="400" r="8.5"/>' +
+      '<path class="thr-grip" d="M-2 396v8M2 396v8"/>' +
+      '<rect class="thr-pill" x="-47" y="424" width="94" height="22" rx="11"/>' +
+      '<text id="thrPillText" x="0" y="439" fill="#8FBCFF" font-size="10.5" font-family="SF Mono,Menlo,monospace" text-anchor="middle">threshold 0.45</text>' +
+    '</g>' +
+  '</g>';
+}
+
+const svg = $("#viz");
+svg.innerHTML = fieldSceneHTML();
+
+/* drag the threshold line straight on the plot */
+{
+  let thrDrag = false;
+  const pt = svg.createSVGPoint();
+  const svgX = clientX => {
+    const m = svg.getScreenCTM();
+    if (!m) return null;
+    pt.x = clientX; pt.y = 0;
+    return pt.matrixTransform(m.inverse()).x;
+  };
+  const dragTo = e => {
+    const x = svgX(e.clientX);
+    if (x == null) return;
+    setT(clamp((x - FX0) / (FX1 - FX0), 0, 1));
+  };
+  svg.addEventListener("pointerdown", e => {
+    const s = curStep();
+    if (s.scene !== "field" || s.line === false || s.control === "none") return;
+    if (!e.target.closest || !e.target.closest("#thrGroup")) return;
+    thrDrag = true;
+    try { svg.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointer */ }
+    e.preventDefault();
+    dragTo(e);
+  });
+  svg.addEventListener("pointermove", e => { if (thrDrag) dragTo(e); });
+  const endDrag = e => {
+    if (!thrDrag) return;
+    thrDrag = false;
+    try { svg.releasePointerCapture(e.pointerId); } catch (err) {}
+  };
+  svg.addEventListener("pointerup", endDrag);
+  svg.addEventListener("pointercancel", endDrag);
+  svg.addEventListener("lostpointercapture", () => { thrDrag = false; });
+}
+const dotsEls = { patients: Array.from(document.querySelectorAll("#dotsPatients .dot")),
+                  emails: Array.from(document.querySelectorAll("#dotsEmails .dot")) };
+const thrGroup = $("#thrGroup"), thrPillText = $("#thrPillText");
+
+/* ── plot helpers ───────────────────────────────────────── */
+function axisTicks(px, py, opts){
+  let s = "";
+  for (let i = 0; i <= 5; i++){
+    const v = i / 5;
+    s += '<line x1="' + px(v) + '" y1="' + py(0) + '" x2="' + px(v) + '" y2="' + py(1) + '" stroke="rgba(255,255,255,.04)"/>';
+    s += '<line x1="' + px(0) + '" y1="' + py(v) + '" x2="' + px(1) + '" y2="' + py(v) + '" stroke="rgba(255,255,255,.04)"/>';
+    s += '<text x="' + px(v) + '" y="' + (py(0) + 26) + '" fill="#5E6673" font-size="10" font-family="SF Mono,Menlo,monospace" text-anchor="middle">' + v.toFixed(1) + '</text>';
+    s += '<text x="' + (px(0) - 12) + '" y="' + (py(v) + 3.5) + '" fill="#5E6673" font-size="10" font-family="SF Mono,Menlo,monospace" text-anchor="end">' + v.toFixed(1) + '</text>';
+  }
+  s += '<line x1="' + px(0) + '" y1="' + py(0) + '" x2="' + px(1) + '" y2="' + py(0) + '" stroke="rgba(242,238,230,.3)"/>';
+  s += '<line x1="' + px(0) + '" y1="' + py(0) + '" x2="' + px(0) + '" y2="' + py(1) + '" stroke="rgba(242,238,230,.3)"/>';
+  return s;
+}
+
+/* ── PR scene ───────────────────────────────────────────── */
+const PR = { L:130, R:1040, T:82, B:568 };
+const prx = v => PR.L + v * (PR.R - PR.L);
+const pry = v => PR.B - v * (PR.B - PR.T);
+
+function isoPath(F){
+  const pts = [];
+  for (let i = 1; i <= 240; i++){
+    const P = i / 240;
+    if (P <= F / 2 + 1e-6) continue;
+    const R = F * P / (2 * P - F);
+    if (R <= 1.0001) pts.push([R, P]);
+  }
+  pts.sort((a,b) => a[0] - b[0]);
+  return pts.map((q,i) => (i ? "L" : "M") + prx(q[0]).toFixed(1) + " " + pry(q[1]).toFixed(1)).join(" ");
+}
+
+function prSceneHTML(){
+  let iso = "";
+  [0.2,0.4,0.6,0.8].forEach(F => {
+    iso += '<path d="' + isoPath(F) + '" fill="none" stroke="rgba(192,132,252,.28)" stroke-width="1" stroke-dasharray="4 5"/>';
+    iso += '<text x="' + prx(0.06) + '" y="' + (pry(F) - 5) + '" fill="rgba(192,132,252,.55)" font-size="9.5" font-family="SF Mono,Menlo,monospace">F1 ' + F.toFixed(1) + '</text>';
+  });
+  return '' +
+  '<g id="scene-pr" class="scene" style="display:none">' +
+    axisTicks(prx, pry) +
+    '<text x="' + ((PR.L + PR.R) / 2) + '" y="' + (PR.B + 44) + '" fill="#A7AFBD" font-size="11" text-anchor="middle">recall →</text>' +
+    '<text x="' + (PR.L - 74) + '" y="' + ((PR.T + PR.B) / 2) + '" fill="#8B93A1" font-size="10.5" text-anchor="middle" transform="rotate(-90 ' + (PR.L - 74) + ' ' + ((PR.T + PR.B) / 2) + ')">precision →</text>' +
+    '<g id="prIso" style="display:none">' + iso + '</g>' +
+    '<path id="prCurve" d="" fill="none" stroke="#6EA8FE" stroke-width="2.2" stroke-linecap="round" style="opacity:0"/>' +
+    '<g id="prPoint">' +
+      '<line id="prGuideX" x1="0" y1="0" x2="0" y2="0" stroke="rgba(242,238,230,.18)" stroke-dasharray="3 4"/>' +
+      '<line id="prGuideY" x1="0" y1="0" x2="0" y2="0" stroke="rgba(242,238,230,.18)" stroke-dasharray="3 4"/>' +
+      '<circle id="prDot" r="6.5" fill="#6EA8FE" stroke="#0B0D10" stroke-width="2.5"/>' +
+      '<text id="prTip" fill="#CFE2FF" font-size="11.5" font-family="SF Mono,Menlo,monospace"></text>' +
+    '</g>' +
+    '<text id="prCorner" x="' + (PR.R) + '" y="' + (PR.T + 4) + '" fill="#5E6673" font-size="10" text-anchor="end"></text>' +
+  '</g>';
+}
+
+/* ── F1 collapse scene ──────────────────────────────────── */
+function collapseSceneHTML(){
+  const bx = 210, bw = 640;
+  return '' +
+  '<g id="scene-collapse" class="scene" style="display:none">' +
+    '<text x="70" y="96" fill="#8B93A1" font-size="10.5" letter-spacing="2.5">THE TWO AXES</text>' +
+    '<text x="210" y="150" fill="#6EA8FE" font-size="11">precision</text>' +
+    '<rect x="210" y="162" width="' + bw + '" height="16" rx="8" fill="#1A202A"/>' +
+    '<rect id="cbP" x="210" y="162" width="0" height="16" rx="8" fill="#6EA8FE"/>' +
+    '<text id="cbPv" x="870" y="176" fill="#8FBCFF" font-size="24" font-family="SF Mono,Menlo,monospace"></text>' +
+    '<text x="210" y="242" fill="#4ADE80" font-size="11">recall</text>' +
+    '<rect x="210" y="254" width="' + bw + '" height="16" rx="8" fill="#1A202A"/>' +
+    '<rect id="cbR" x="210" y="254" width="0" height="16" rx="8" fill="#4ADE80"/>' +
+    '<text id="cbRv" x="870" y="268" fill="#9BEBB5" font-size="24" font-family="SF Mono,Menlo,monospace"></text>' +
+    '<line x1="70" y1="330" x2="1050" y2="330" stroke="rgba(255,255,255,.07)"/>' +
+    '<text x="70" y="388" fill="#8B93A1" font-size="10.5" letter-spacing="2.5">ARITHMETIC MEAN</text>' +
+    '<text x="70" y="440" fill="#FBBF24" font-size="46" font-family="SF Mono,Menlo,monospace" id="cArithV">0.50</text>' +
+    '<text x="360" y="438" fill="#5E6673" font-size="12" font-family="Iowan Old Style,Georgia,serif" font-style="italic">(P + R) / 2  —  half the score for half the job</text>' +
+    '<text x="70" y="516" fill="#8B93A1" font-size="10.5" letter-spacing="2.5">F1 · HARMONIC MEAN</text>' +
+    '<text x="70" y="568" fill="#C084FC" font-size="46" font-family="SF Mono,Menlo,monospace" id="cHarmV">0.00</text>' +
+    '<text x="360" y="566" fill="#5E6673" font-size="12" font-family="Iowan Old Style,Georgia,serif" font-style="italic">one zero, and the whole score collapses</text>' +
+  '</g>';
+}
+
+/* ── ROC scene ──────────────────────────────────────────── */
+const RC = { L:130, R:1040, T:176, B:566 };
+const rcx = v => RC.L + v * (RC.R - RC.L);
+const rcy = v => RC.B - v * (RC.B - RC.T);
+
+function rocSceneHTML(){
+  return '' +
+  '<g id="scene-roc" class="scene" style="display:none">' +
+    '<g id="rocPairs" style="display:none">' +
+      '<text x="70" y="46" fill="#8B93A1" font-size="9.5" letter-spacing="2.5">THE RANDOM-PAIR TEST</text>' +
+      '<line x1="130" y1="104" x2="1000" y2="104" stroke="rgba(242,238,230,.22)"/>' +
+      '<line x1="130" y1="142" x2="1000" y2="142" stroke="rgba(242,238,230,.14)"/>' +
+      '<circle id="pairSick" cx="550" cy="104" r="6" fill="#FBBF24"/>' +
+      '<circle id="pairHam" cx="550" cy="142" r="5" fill="#7F8896"/>' +
+      '<text x="130" y="166" fill="#5E6673" font-size="9.5" font-family="SF Mono,Menlo,monospace">0.0</text>' +
+      '<text x="1000" y="166" fill="#5E6673" font-size="9.5" font-family="SF Mono,Menlo,monospace" text-anchor="end">1.0</text>' +
+      '<text id="pairVerdict" x="700" y="76" fill="#AEB6C4" font-size="11.5"></text>' +
+      '<text id="pairCount" x="1100" y="76" fill="#8B93A1" font-size="10.5" font-family="SF Mono,Menlo,monospace" text-anchor="end"></text>' +
+      '<text x="70" y="108" fill="#8B93A1" font-size="10.5">sick</text>' +
+      '<text x="70" y="146" fill="#8B93A1" font-size="10.5">healthy</text>' +
+    '</g>' +
+    axisTicks(rcx, rcy) +
+    '<line x1="' + rcx(0) + '" y1="' + rcy(0) + '" x2="' + rcx(1) + '" y2="' + rcy(1) + '" stroke="rgba(255,255,255,.16)" stroke-dasharray="4 5"/>' +
+    '<path id="rocArea" d="" fill="rgba(110,168,254,.10)"/>' +
+    '<path id="rocCurve" d="" fill="none" stroke="#6EA8FE" stroke-width="2.2" stroke-linejoin="round"/>' +
+    '<circle id="rocDot" r="6.5" fill="#6EA8FE" stroke="#0B0D10" stroke-width="2.5"/>' +
+    '<text id="rocAuc" x="' + (RC.R - 16) + '" y="' + (RC.T + 30) + '" fill="#8FBCFF" font-size="21" font-family="SF Mono,Menlo,monospace" text-anchor="end"></text>' +
+    '<text x="' + (RC.R - 16) + '" y="' + (RC.T + 48) + '" fill="#5E6673" font-size="9" letter-spacing="2" text-anchor="end">ROC-AUC</text>' +
+    '<text x="' + ((RC.L + RC.R) / 2) + '" y="' + (RC.B + 44) + '" fill="#A7AFBD" font-size="11" text-anchor="middle">false alarm rate →</text>' +
+    '<text x="' + (RC.L - 76) + '" y="' + ((RC.T + RC.B) / 2) + '" fill="#8B93A1" font-size="10.5" text-anchor="middle" transform="rotate(-90 ' + (RC.L - 76) + ' ' + ((RC.T + RC.B) / 2) + ')">catch rate →</text>' +
+  '</g>';
+}
+
+/* ── calibration ────────────────────────────────────────── */
+const CAL = {
+  calibrated:    { p:[.05,.15,.25,.35,.45,.55,.65,.75,.85,.95], obs:[.06,.14,.23,.36,.44,.56,.63,.77,.83,.94], n:[70,95,120,150,190,220,190,150,110,55] },
+  overconfident: { p:[.05,.15,.25,.35,.45,.55,.65,.75,.85,.95], obs:[.02,.05,.09,.15,.22,.31,.38,.49,.58,.71], n:[70,95,120,150,190,220,190,150,110,55] }
+};
+(function computeECE(){
+  for (const k of Object.keys(CAL)){
+    const d = CAL[k], total = d.n.reduce((a,b) => a + b, 0);
+    let e = 0;
+    for (let i = 0; i < d.p.length; i++) e += (d.n[i] / total) * Math.abs(d.obs[i] - d.p[i]);
+    d.ece = e;
+  }
+})();
+const CL = { L:170, R:950, T:86, B:560 };
+const clx = v => CL.L + v * (CL.R - CL.L);
+const cly = v => CL.B - v * (CL.B - CL.T);
+
+function calSceneHTML(){
+  return '' +
+  '<g id="scene-cal" class="scene" style="display:none">' +
+    axisTicks(clx, cly) +
+    '<line x1="' + clx(0) + '" y1="' + cly(0) + '" x2="' + clx(1) + '" y2="' + cly(1) + '" stroke="rgba(255,255,255,.2)" stroke-dasharray="5 5"/>' +
+    '<path id="calLine" d="" fill="none" stroke="#6EA8FE" stroke-width="2"/>' +
+    '<g id="calDots"></g>' +
+    '<text x="' + ((CL.L + CL.R) / 2) + '" y="' + (CL.B + 56) + '" fill="#8B93A1" font-size="10.5" text-anchor="middle">predicted probability →</text>' +
+    '<text x="' + (CL.L - 78) + '" y="' + ((CL.T + CL.B) / 2) + '" fill="#8B93A1" font-size="10.5" text-anchor="middle" transform="rotate(-90 ' + (CL.L - 78) + ' ' + ((CL.T + CL.B) / 2) + ')">actual fraction →</text>' +
+  '</g>';
+}
+
+/* ── multiclass ─────────────────────────────────────────── */
+const MULTI = {
+  classes: [
+    { name:"benign",     tp:400, fp:45, fn:50 },
+    { name:"suspicious", tp:220, fp:35, fn:80 },
+    { name:"malignant",  tp:90,  fp:30, fn:60 }
+  ]
+};
+function multiSceneHTML(){
+  let rows = "";
+  MULTI.classes.forEach((c, i) => {
+    const y = 132 + i * 168;
+    rows += '<text x="64" y="' + (y + 6) + '" fill="#E6E0D4" font-size="15" font-family="Iowan Old Style,Georgia,serif">' + c.name + '</text>';
+    rows += '<text x="64" y="' + (y + 26) + '" fill="#5E6673" font-size="9.5" letter-spacing="1.6">CLASS ' + (i + 1) + '</text>';
+    rows += '<text x="330" y="' + (y - 4) + '" fill="#6EA8FE" font-size="9.5" letter-spacing="1.5">PRECISION</text>';
+    rows += '<rect x="330" y="' + y + '" width="600" height="12" rx="6" fill="#1A202A"/>';
+    rows += '<rect id="mp' + i + '" x="330" y="' + y + '" width="0" height="12" rx="6" fill="#6EA8FE"/>';
+    rows += '<text id="mpv' + i + '" x="944" y="' + (y + 10) + '" fill="#8FBCFF" font-size="12" font-family="SF Mono,Menlo,monospace"></text>';
+    rows += '<text x="330" y="' + (y + 40) + '" fill="#4ADE80" font-size="9.5" letter-spacing="1.5">RECALL</text>';
+    rows += '<rect x="330" y="' + (y + 44) + '" width="600" height="12" rx="6" fill="#1A202A"/>';
+    rows += '<rect id="mr' + i + '" x="330" y="' + (y + 44) + '" width="0" height="12" rx="6" fill="#4ADE80"/>';
+    rows += '<text id="mrv' + i + '" x="944" y="' + (y + 54) + '" fill="#9BEBB5" font-size="12" font-family="SF Mono,Menlo,monospace"></text>';
+    rows += '<text id="ms' + i + '" x="64" y="' + (y + 92) + '" fill="#5E6673" font-size="10.5" font-family="SF Mono,Menlo,monospace"></text>';
+  });
+  return '<g id="scene-multi" class="scene" style="display:none">' +
+    '<text x="64" y="70" fill="#8B93A1" font-size="9.5" letter-spacing="2.5">PER-CLASS SCORECARD</text>' + rows + '</g>';
+}
+
+/* ── cost ───────────────────────────────────────────────── */
+const CO = { L:140, R:1040, T:96, B:566 };
+const cox = v => CO.L + v * (CO.R - CO.L);
+function coSceneHTML(){
+  return '' +
+  '<g id="scene-cost" class="scene" style="display:none">' +
+    '<g id="costGrid"></g>' +
+    '<path id="costCurve" d="" fill="none" stroke="#6EA8FE" stroke-width="2.2"/>' +
+    '<line id="costNowLine" x1="0" y1="' + CO.T + '" x2="0" y2="' + CO.B + '" stroke="rgba(242,238,230,.22)" stroke-dasharray="4 5"/>' +
+    '<line id="costOptLine" x1="0" y1="' + CO.T + '" x2="0" y2="' + CO.B + '" stroke="rgba(192,132,252,.55)" stroke-dasharray="4 5"/>' +
+    '<circle id="costDot" r="6" fill="#6EA8FE" stroke="#0B0D10" stroke-width="2.5"/>' +
+    '<circle id="costOpt" r="6" fill="#C084FC" stroke="#0B0D10" stroke-width="2.5"/>' +
+    '<text id="costOptTxt" fill="#C084FC" font-size="10.5" font-family="SF Mono,Menlo,monospace"></text>' +
+    '<text id="costNowTxt" fill="#8B93A1" font-size="10.5" font-family="SF Mono,Menlo,monospace"></text>' +
+    '<text x="' + ((CO.L + CO.R) / 2) + '" y="' + (CO.B + 44) + '" fill="#A7AFBD" font-size="11" text-anchor="middle">threshold →</text>' +
+    '<text x="' + (CO.L - 82) + '" y="' + ((CO.T + CO.B) / 2) + '" fill="#8B93A1" font-size="10.5" text-anchor="middle" transform="rotate(-90 ' + (CO.L - 82) + ' ' + ((CO.T + CO.B) / 2) + ')">expected cost / 1,000 →</text>' +
+  '</g>';
+}
+
+svg.insertAdjacentHTML("beforeend",
+  prSceneHTML() + collapseSceneHTML() + rocSceneHTML() + calSceneHTML() + multiSceneHTML() + coSceneHTML());
+
+/* ── chapter / step content ─────────────────────────────── */
+const ACTS = {
+  1:"The basics", 2:"The balance", 3:"Ranking & honesty", 4:"Many classes", 5:"Decisions"
+};
+
+const CH = [
+{ n:1, title:"The line", act:1, steps:[
+  { h:"The model gives every patient a score.",
+    b:"Each dot is one person. The further right, the higher the model's suspicion that cancer is present.",
+    scene:"field", rail:"plain", control:"none", line:false,
+    note:"<div class='k'>No line yet</div><p>A score is not an answer. Keep going.</p>" },
+  { h:"But a score isn't an answer.",
+    b:"At some point someone has to decide where “likely enough” begins. That's the threshold — and it's your call.",
+    big:"flagged", bigLabel:"flagged" },
+  { h:"Drag the line. Watch the crowd split.",
+    b:"Right of the line is flagged. Left is cleared. The dots never move — only their fate does.",
+    big:"flagged", bigLabel:"flagged",
+    note:"<div class='k'>Try it</div><p>Drag the knob, or use the slider below. Every number on the right follows.</p>" }
+]},
+
+{ n:2, title:"Four outcomes", act:1, steps:[
+  { h:"Caught: sick, and flagged.",
+    b:"True positives. The test did its job, and the patient gets treated early.",
+    focus:"tp", big:"tp", bigLabel:"caught", formula:"<span class='tp'>true positives</span> — sick people the test flagged" },
+  { h:"Missed: sick, but cleared.",
+    b:"False negatives. In screening, this is the cell that ends lives.",
+    focus:"fn", big:"fn", bigLabel:"missed", formula:"<span class='fn'>false negatives</span> — sick people sent home told they're fine",
+    note:"<div class='k'>Why it matters</div><p>A false negative is not an error the patient can catch. It is the cost of a line drawn too far right.</p>" },
+  { h:"False alarm: healthy, but flagged.",
+    b:"False positives. Extra tests, anxiety, money — but nobody dies.",
+    focus:"fp", big:"fp", bigLabel:"false alarms", formula:"<span class='fp'>false positives</span> — healthy people pulled back in" },
+  { h:"Cleared: healthy, and not flagged.",
+    b:"True negatives. Four buckets — and every metric you've heard of is a ratio of them.",
+    focus:"tn", big:"tn", bigLabel:"cleared",
+    note:"<div class='k'>The whole game</div><p>Precision, recall, F1, accuracy: all four are just different ratios of these four counts.</p>" }
+]},
+
+{ n:3, title:"Precision", act:1, steps:[
+  { h:"Look only at the flagged pile.",
+    b:"Forget everyone else. Of the people the test raised a hand for, how many actually had cancer?",
+    focus:"flagged",
+    note:"<div class='k'>Precision</div><p>Trust in the alarm: when it rings, how often is it real?</p>" },
+  { h:"Precision asks: how often is the alarm real?",
+    b:"{tp} of the {flagged} flagged patients were sick. The other {fp} were false alarms.",
+    focus:"flagged", big:"precision",
+    formula:"<span class='v'>precision</span> = <span class='tp'>TP</span> / (<span class='tp'>TP</span> + <span class='fp'>FP</span>) = {tp} / {flagged} = <span class='res'>{p}</span>" },
+  { h:"A picky test is precise.",
+    b:"Drag right: the pile shrinks and sharpens. Precision climbs — and every flag it drops is someone it now ignores.",
+    focus:"flagged", big:"precision", presets:["prec70"],
+    formula:"<span class='v'>precision</span> = <span class='tp'>TP</span> / (<span class='tp'>TP</span> + <span class='fp'>FP</span>) = {tp} / {flagged} = <span class='res'>{p}</span>" }
+]},
+
+{ n:4, title:"Recall", act:1, steps:[
+  { h:"Now forget the flagged. Look at the sick.",
+    b:"Everyone who actually had cancer — found or not. A different denominator, a different question.",
+    focus:"positives", big:"recall",
+    note:"<div class='k'>Recall</div><p>Coverage of the truth: of everyone who is sick, how many did you find?</p>" },
+  { h:"Recall asks: how much of the truth did you find?",
+    b:"{tp} of the {pos} sick patients were caught. {fn} were sent home told they were fine.",
+    focus:"positives", big:"recall",
+    formula:"<span class='v'>recall</span> = <span class='tp'>TP</span> / (<span class='tp'>TP</span> + <span class='fn'>FN</span>) = {tp} / {pos} = <span class='res'>{r}</span>" },
+  { h:"A hungry test has high recall.",
+    b:"Drag left and the net widens: more of the sick are caught — and more false alarms slip in with them.",
+    focus:"positives", big:"recall", presets:["recall85"],
+    formula:"<span class='v'>recall</span> = <span class='tp'>TP</span> / (<span class='tp'>TP</span> + <span class='fn'>FN</span>) = {tp} / {pos} = <span class='res'>{r}</span>" }
+]},
+
+{ n:5, title:"The tradeoff", act:2, steps:[
+  { h:"One line. Two scores. Opposite directions.",
+    b:"Drag the threshold. Precision and recall are a seesaw — you cannot raise both at once.",
+    scene:"pr", curve:"ghost",
+    note:"<div class='k'>The seesaw</div><p>Every threshold is a trade. The next step collects every trade you could make.</p>" },
+  { h:"The curve is every line you could have drawn.",
+    b:"Sweep the threshold from strict to loose and each choice leaves a point. Collect them all and you get the precision–recall curve.",
+    scene:"pr", curve:true,
+    note:"<div class='k'>Reading it</div><p>Top-right is perfection. The bend is the model. Your dot is one choice on that menu.</p>" },
+  { h:"The model offers options. You pick one.",
+    b:"Every point is the same model. The choice is a decision about which mistake hurts more.",
+    scene:"pr", curve:true, presets:["f1","recall85","prec70"],
+    note:"<div class='k'>No free lunch</div><p>Presets pick points for you. In chapter 12 you'll see that the costs should, too.</p>" }
+]},
+
+{ n:6, title:"F1", act:2, steps:[
+  { h:"Two scores. You still need one number.",
+    b:"A leaderboard, a deploy gate, a paper abstract. Sooner or later someone asks: which model is better?",
+    scene:"pr", curve:true, big:"f1", bigLabel:"F1",
+    note:"<div class='k'>The problem</div><p>A model can win on precision and lose on recall. You need a fair way to combine them.</p>" },
+  { h:"The obvious answer — averaging — is wrong.",
+    b:"This model catches one sick patient and misses the rest. The arithmetic mean says 0.50. F1 says 0.00. One of them is lying.",
+    scene:"collapse", rail:"f1", control:"collapse", big:"f1demo", bigLabel:"F1",
+    demoP:1, demoR:0,
+    note:"<div class='k'>P = 1, R = 0</div><p>Perfect precision on a single flag, and it missed almost everyone. Would you call that “half good”?</p>" },
+  { h:"F1 is the harmonic mean. It bends toward the weak score.",
+    b:"Perfect on one axis cannot rescue zero on the other. Only balance scores well.",
+    scene:"collapse", rail:"f1", control:"collapse", big:"f1demo", bigLabel:"F1",
+    demoP:.9, demoR:.4,
+    note:"<div class='k'>Harmonic, not arithmetic</div><p>F1 = 2PR / (P + R). It is always ≤ the geometric mean ≤ the arithmetic mean — and it collapses to zero if either score does.</p>" },
+  { h:"Find the peak of the curve.",
+    b:"The best F1 is not where precision is highest, or where recall is highest. It's where the seesaw is most level.",
+    scene:"pr", curve:true, iso:true, presets:["f1"], big:"f1", bigLabel:"F1", t:0.68,
+    formula:"<span class='v'>F1</span> = 2<span class='v'>PR</span> / (<span class='v'>P</span> + <span class='v'>R</span>) = <span class='res'>{f1}</span>",
+    note:"<div class='k'>Iso-F1</div><p>Each dashed curve is one F1 value. Your dot rides a curve; the peak sits on the highest curve.</p>" }
+]},
+
+{ n:7, title:"Fβ", act:2, steps:[
+  { h:"But a balanced score isn't always right.",
+    b:"In screening, a missed cancer is worse than a false alarm. F1 treats the two mistakes as equally bad. Medicine doesn't.",
+    scene:"pr", curve:true, iso:true, control:"beta", big:"fbeta", bigLabel:"Fβ",
+    note:"<div class='k'>Fβ</div><p>β lets you say which mistake you fear more. F1 is just the special case β = 1.</p>" },
+  { h:"β tilts the balance.",
+    b:"β > 1 leans toward recall. β < 1 leans toward precision. The contours tilt around the same model.",
+    scene:"pr", curve:true, iso:true, control:"beta", big:"fbeta", bigLabel:"Fβ",
+    formula:"<span class='v'>Fβ</span> = (1 + β²)<span class='v'>PR</span> / (β²<span class='v'>P</span> + <span class='v'>R</span>), β = <span class='res' id='betaInline'>1.00</span>",
+    note:"<div class='k'>Two values, two worlds</div><p>Screening might use F2. Spam filtering might use F0.5. Same math; different values.</p>" },
+  { h:"Same math. Different values.",
+    b:"Screening might use F2. Spam filtering might use F0.5. Choosing β is a statement about costs — not about the data.",
+    scene:"pr", curve:true, iso:true, control:"beta", big:"fbeta", bigLabel:"Fβ",
+    presets:["beta2","beta05"],
+    note:"<div class='k'>Remember</div><p>Fβ doesn't make the tradeoff disappear. It moves the tradeoff toward the mistake you care about.</p>" }
+]},
+{ n:8, title:"Accuracy's lie", act:3, steps:[
+  { h:"This model flags nothing. It is 97% accurate.",
+    b:"97% of emails aren't spam. Saying “not spam” to every single one scores 97% — without reading a single email.",
+    dataset:"emails", t:1, control:"none", big:"accuracy", bigLabel:"accuracy", extras:["acc"],
+    note:"<div class='k'>The do-nothing model</div><p>Every metric that sounds impressive can be gamed by a model that does nothing.</p>" },
+  { h:"Now look at what it caught.",
+    b:"Recall: {r}. Zero spam stopped. Accuracy called this excellent.",
+    dataset:"emails", t:1, control:"none", big:"recall", bigLabel:"recall", extras:["acc","recall"],
+    note:"<div class='k'>Two audiences</div><p>Accuracy answers “how often am I right?” Recall answers “did I find the thing I care about?”</p>" },
+  { h:"When the positive class is rare, accuracy lies.",
+    b:"Drag the line. Accuracy barely moves — mostly it is measuring the 97% that were never spam. Precision and recall feel every change.",
+    dataset:"emails", t:1, control:"threshold", presets:["f1"],
+    big:"accuracy", bigLabel:"accuracy", extras:["acc"],
+    note:"<div class='k'>Rule of thumb</div><p>If the positive class is rare, lead with precision, recall and PR-AUC. Put accuracy in a footnote.</p>" }
+]},
+
+{ n:9, title:"ROC & AUC", act:3, steps:[
+  { h:"ROC: every threshold, one curve.",
+    b:"Plot catch-rate (TPR) against false-alarm-rate (FPR) as the line sweeps. The curve is the model's whole menu of tradeoffs.",
+    scene:"roc", big:"auc", bigLabel:"ROC-AUC",
+    note:"<div class='k'>The diagonal</div><p>A coin flip lives on the diagonal: every extra catch costs an equal extra false alarm.</p>" },
+  { h:"AUC = ranking skill.",
+    b:"Pick one sick patient and one healthy patient at random. AUC is the chance the model scored the sick one higher. Here: {auc}.",
+    scene:"roc", pairs:true, big:"auc", bigLabel:"ROC-AUC",
+    note:"<div class='k'>What AUC is not</div><p>It says nothing about calibration, or about which threshold you should ship. It is a ranking score.</p>" },
+  { h:"ROC flatters rare classes. PR doesn't.",
+    b:"The same ranking skill, on a dataset that is only {prevp} positives. ROC-AUC {auc} still looks strong. PR-AUC {prauc} tells you what actually happens when you flag someone.",
+    scene:"pr", curve:true, dataset:"emails", big:"prauc", bigLabel:"PR-AUC",
+    extras:["auc","prauc"],
+    note:"<div class='k'>Imbalanced data</div><p>FPR has a huge healthy denominator, so it stays small. Precision's denominator is the flags you actually made.</p>" }
+]},
+
+{ n:10, title:"Calibration", act:3, steps:[
+  { h:"Does 0.9 mean 90%?",
+    b:"A score is a claim about probability. Calibration checks whether the claim is honest — not whether the ranking is good.",
+    scene:"cal", control:"calib", big:"ece", bigLabel:"calibration error", extras:["ece"],
+    note:"<div class='k'>Reliability diagram</div><p>On the diagonal, a score of 0.9 means nine out of ten. Below it, the model is overconfident.</p>" },
+  { h:"Ranking well isn't telling the truth.",
+    b:"This model sorts patients in the right order and is still overconfident. Flip the toggle: the ranking doesn't change, the honesty does.",
+    scene:"cal", control:"calib", big:"ece", bigLabel:"calibration error", extras:["ece"],
+    note:"<div class='k'>Two different skills</div><p>ROC and PR measure ranking. Calibration measures whether the numbers mean what they say.</p>" },
+  { h:"0.5 is a convention, not a law.",
+    b:"Calibration tells you what a score means. Cost tells you where to cut. Neither is decided by the model.",
+    scene:"cal", control:"calib", big:"ece", bigLabel:"calibration error", extras:["ece"],
+    note:"<div class='k'>Why it matters</div><p>If 0.7 really means 70%, a threshold can be chosen from consequences instead of vibes.</p>" }
+]},
+
+{ n:11, title:"Many classes", act:4, steps:[
+  { h:"Three classes, three sets of mistakes.",
+    b:"Each class gets its own precision and recall: caught vs flagged, caught vs all sick.",
+    scene:"multi", rail:"classes", control:"supports", big:"f1multi", bigLabel:"combined F1",
+    note:"<div class='k'>One-vs-rest</div><p>Multi-class precision and recall are computed per class, as if each class were the only positive one.</p>" },
+  { h:"How you average changes the headline.",
+    b:"Macro: every class counts equally. Micro: every sample counts equally. Weighted: classes count by size.",
+    scene:"multi", rail:"classes", control:"supports", big:"f1multi", bigLabel:"combined F1",
+    note:"<div class='k'>Say which one</div><p>“Macro-F1 0.78” and “micro-F1 0.83” can describe the same model. Neither is lying; they answer different questions.</p>" },
+  { h:"The average is a choice. Say which one you used.",
+    b:"A rare class vanishes under micro. A huge class dominates weighted. Drag the class sizes and watch the same three scores tell different stories.",
+    scene:"multi", rail:"classes", control:"supports", big:"f1multi", bigLabel:"weighted F1",
+    note:"<div class='k'>Rare classes</div><p>If the rare class is the one that matters, report macro or per-class scores — never let the average hide it.</p>" }
+]},
+
+{ n:12, title:"Cost of mistakes", act:5, steps:[
+  { h:"A missed cancer and a false alarm are not equally bad.",
+    b:"Screening: a miss can kill; a false alarm costs a biopsy. Spam: a false positive hides your boss's email; a miss is one annoying message.",
+    scene:"cost", control:"cost", big:"copt", bigLabel:"best threshold", extras:["cost"], cost:20,
+    note:"<div class='k'>Expected cost</div><p>Cost = false alarms × price(FP) + misses × price(FN). Now you are optimising a decision, not a score.</p>" },
+  { h:"Minimize expected cost, not F1.",
+    b:"Put a price on each mistake, then pick the threshold with the lowest expected bill. Watch the optimum move as the price changes.",
+    scene:"cost", control:"cost", big:"copt", bigLabel:"best threshold", extras:["cost"], cost:20,
+    note:"<div class='k'>The purple line</div><p>It is the argmin of the cost curve. F1's optimum and the cost optimum are rarely the same point.</p>" },
+  { h:"Same model. Different world. Different answer.",
+    b:"Screening wants a low threshold. Spam wants a high one. Neither is “correct” — the costs decide.",
+    scene:"cost", control:"cost", big:"copt", bigLabel:"best threshold", extras:["cost"], cost:20, presets:["screen","spam"],
+    note:"<div class='k'>The uncomfortable part</div><p>The threshold is a value judgment. The model cannot make it for you.</p>" }
+]},
+
+{ n:13, title:"Check yourself", act:5, steps:[
+  { h:"Check yourself.", b:"Pick the answer you believe. Feedback appears instantly.", scene:"quiz", rail:"quiz", control:"none", q:0 },
+  { h:"Check yourself.", b:"One of these is the right read of the scores.", scene:"quiz", rail:"quiz", control:"none", q:1 },
+  { h:"Check yourself.", b:"Last one. Think about which mistake you can live with.", scene:"quiz", rail:"quiz", control:"none", q:2 },
+  { h:"That's the whole picture.", b:"Precision, recall, F1, ROC, calibration, averaging — all of them are ratios of four counts, read under different cost assumptions.", scene:"quiz", rail:"quiz", control:"none", final:true, big:"quiz", bigLabel:"score" }
+]}
+];
+
+const QUIZ = [
+  { q:"A screening test catches every sick patient, but only 1 in 10 alarms is real. Which is true?",
+    opts:[
+      { t:"Recall is 1.0; precision is 0.1", ok:true,
+        fb:"<b>Right.</b> Recall measures coverage of the sick: all caught. Precision measures trust in the alarm: 9 of 10 alarms are false." },
+      { t:"Precision is 1.0; recall is 0.1", ok:false,
+        fb:"<b>Backwards.</b> Precision is how often a flag is real; recall is how much of the sick you caught." },
+      { t:"Its accuracy must also be 1.0", ok:false,
+        fb:"<b>No.</b> Accuracy would be dominated by the healthy majority, and says nothing about the alarms." }
+    ]},
+  { q:"A model is 99% accurate on a dataset with 1% positives. What should you check first?",
+    opts:[
+      { t:"Precision and recall", ok:true,
+        fb:"<b>Yes.</b> A model that says “negative” to everything scores 99% accuracy and catches nothing. Look at the confusion matrix first." },
+      { t:"Training time per epoch", ok:false,
+        fb:"<b>Not yet.</b> Speed doesn't tell you whether the model learned anything useful." },
+      { t:"The colour scheme of the confusion matrix", ok:false,
+        fb:"<b>Pretty, but no.</b> Start with what the four counts say about alarms and misses." }
+    ]},
+  { q:"Your spam filter must almost never mark real mail as spam. Which do you prioritise?",
+    opts:[
+      { t:"Precision", ok:true,
+        fb:"<b>Right.</b> Precision is trust in the alarm. When the filter flags something, it had better be spam." },
+      { t:"Recall", ok:false,
+        fb:"<b>Careful.</b> High recall catches more spam — but drags more false alarms into real mail, the exact cost you can't accept." },
+      { t:"Accuracy", ok:false,
+        fb:"<b>No.</b> Spam is rare, so a filter that flags nothing can still look accurate while catching zero spam." }
+    ]}
+];
+
+/* ── flatten steps ──────────────────────────────────────── */
+const STEPS = [];
+CH.forEach(c => c.steps.forEach((s, si) => {
+  STEPS.push(Object.assign({ scene:"field", rail:"matrix", control:"threshold", ch:c.n, chTitle:c.title, act:c.act, stepInCh:si }, s));
+}));
+
+const state = {
+  i: 0, t: .45, dataset: "patients",
+  beta: 1, calMode: "overconfident", method: "macro",
+  supports: [450, 300, 150], cost: 20, costPreset: "screen",
+  demoP: 1, demoR: 0,
+  cam: [0, 0, W, H], camRAF: 0,
+  quiz: [null, null, null], pairTimer: null
+};
+
+const activeDS = () => DS[state.dataset];
+const curStep = () => STEPS[state.i];
+
+/* ── derived numbers ────────────────────────────────────── */
+function fbetaScore(p, r, beta){
+  if (p === null) return 0;
+  const b2 = beta * beta;
+  const den = b2 * p + r;
+  return den > 0 ? (1 + b2) * p * r / den : 0;
+}
+function costData(ds, cfn){
+  const pts = [];
+  let min = Infinity, optT = .5;
+  for (let i = 1; i < 200; i++){
+    const t = i / 200;
+    const c = counts(ds, t);
+    const cost = 1000 * (c.fn * cfn + c.fp) / ds.n;
+    pts.push({ t, cost, c });
+    if (cost < min){ min = cost; optT = t; }
+  }
+  return { pts, min, optT };
+}
+function multiResults(){
+  const rows = MULTI.classes.map(c => {
+    const p = c.tp / (c.tp + c.fp);
+    const r = c.tp / (c.tp + c.fn);
+    const f1 = 2 * p * r / (p + r);
+    return Object.assign({}, c, { p, r, f1 });
+  });
+  const avg = k => rows.reduce((a, x) => a + x[k], 0) / rows.length;
+  const TP = rows.reduce((a,x) => a + x.tp, 0);
+  const FP = rows.reduce((a,x) => a + x.fp, 0);
+  const FN = rows.reduce((a,x) => a + x.fn, 0);
+  const mp = TP / (TP + FP), mr = TP / (TP + FN);
+  const totalSup = state.supports.reduce((a,b) => a + b, 0);
+  const w = k => rows.reduce((a,x,i) => a + x[k] * state.supports[i] / totalSup, 0);
+  return {
+    rows,
+    macro:{ p:avg("p"), r:avg("r"), f1:avg("f1") },
+    micro:{ p:mp, r:mr, f1:2 * mp * mr / (mp + mr) },
+    weighted:{ p:w("p"), r:w("r"), f1:w("f1") }
+  };
+}
+function bigValue(key){
+  if (!key) return "—";
+  const ds = activeDS(), m = met(ds, state.t);
+  switch(key){
+    case "flagged": return String(m.flagged);
+    case "tp": return String(m.tp);
+    case "fn": return String(m.fn);
+    case "fp": return String(m.fp);
+    case "tn": return String(m.tn);
+    case "precision": return fmt(m.p);
+    case "recall": return fmt(m.r);
+    case "f1": return fmt(m.f1);
+    case "accuracy": return fmt(m.acc);
+    case "auc": return fmt(ds.auc);
+    case "prauc": return fmt(ds.prauc);
+    case "ece": return fmt(CAL[state.calMode].ece);
+    case "fbeta": return fmt(fbetaScore(m.p, m.r, state.beta));
+    case "f1demo":
+      return fmt(2 * state.demoP * state.demoR / Math.max(1e-9, state.demoP + state.demoR));
+    case "copt": return fmt(costData(ds, state.cost).optT);
+    case "f1multi": return fmt(multiResults()[state.method].f1);
+    case "quiz": { const s = state.quiz.filter((a,i) => a !== null && QUIZ[i].opts[a].ok).length;
+                   return s + "/3"; }
+    default: return "—";
+  }
+}
+function tokens(){
+  const ds = activeDS(), m = met(ds, state.t);
+  const demoMode = curStep().scene === "collapse";
+  const mr = multiResults();
+  const cd = costData(ds, state.cost);
+  const tk = {
+    tp:m.tp, fp:m.fp, fn:m.fn, tn:m.tn,
+    flagged:m.flagged, pos:ds.pos, n:ds.n, neg:ds.neg,
+    p:fmt(demoMode ? state.demoP : m.p),
+    r:fmt(demoMode ? state.demoR : m.r),
+    f1:fmt(demoMode ? 2 * state.demoP * state.demoR / Math.max(1e-9, state.demoP + state.demoR) : m.f1),
+    acc:fmt(m.acc), auc:fmt(ds.auc), prauc:fmt(ds.prauc),
+    prevp:Math.round(ds.pos / ds.n * 100) + "%",
+    ece:fmt(CAL[state.calMode].ece),
+    fbeta:fmt(fbetaScore(m.p, m.r, state.beta)),
+    copt:fmt(cd.optT),
+    cost:Math.round(1000 * (m.fn * state.cost + m.fp) / ds.n),
+    macroF1:fmt(mr.macro.f1), microF1:fmt(mr.micro.f1), weightedF1:fmt(mr.weighted.f1),
+    comboF1:fmt(mr[state.method].f1), comboP:fmt(mr[state.method].p), comboR:fmt(mr[state.method].r)
+  };
+  return tk;
+}
+const fill = s => s ? String(s).replace(/\{(\w+)\}/g, (a,k) => tokens()[k] !== undefined ? tokens()[k] : a) : "";
+
+/* ── DOM refs ───────────────────────────────────────────── */
+const railMatrix = $("#railMatrix"), railMetrics = $("#railMetrics"), railExtra = $("#railExtra");
+const railPlain = $("#railPlain"), railF1 = $("#railF1"), railClasses = $("#railClasses"), railQuiz = $("#railQuiz");
+const railTitle = $("#railTitle"), railChip = $("#railChip"), railSub = $("#railSub"), railNote = $("#railNote");
+const lesson = document.querySelector(".lesson");
+const quizEl = $("#quiz");
+const controlsEl = $("#controls");
+
+/* ── header ─────────────────────────────────────────────── */
+const stepFocus = () => {
+  const s = curStep();
+  if (s.scene !== "field") return "";
+  return s.focus === "positives" ? "pos" : (s.focus || "");
+};
+document.querySelectorAll(".cell").forEach(cell => {
+  const kind = ["tp","fn","fp","tn"].find(k => cell.classList.contains(k));
+  cell.addEventListener("mouseenter", () => {
+    if (curStep().scene === "field") svg.setAttribute("data-focus", kind);
+  });
+  cell.addEventListener("mouseleave", () => svg.setAttribute("data-focus", stepFocus()));
+});
+const ticksEl = $("#ticks");
+CH.forEach((c, idx) => {
+  const i = document.createElement("i");
+  i.title = "Chapter " + c.n + " · " + c.title;
+  i.addEventListener("click", () => go(STEPS.findIndex(s => s.ch === c.n)));
+  ticksEl.appendChild(i);
+});
+
+function renderHeader(){
+  const s = curStep();
+  $("#actLabel").textContent = "Act " + ["I","II","III","IV","V"][s.act - 1] + " · " + ACTS[s.act];
+  $("#chNum").textContent = String(s.ch).padStart(2, "0");
+  Array.from(ticksEl.children).forEach((el, idx) => {
+    el.className = "";
+    if (idx + 1 < s.ch) el.classList.add("done");
+    else if (idx + 1 === s.ch) el.classList.add("now");
+  });
+}
+
+/* ── card ───────────────────────────────────────────────── */
+function renderCard(){
+  const s = curStep();
+  $("#eyebrow").textContent = s.final ? "Wrap-up" : "Chapter " + s.ch + " · " + s.chTitle;
+  $("#headline").textContent = s.h;
+  $("#body").innerHTML = fill(s.b || "");
+  const f = fill(s.f || "");
+  $("#formula").innerHTML = f;
+  $("#formula").style.display = f ? "" : "none";
+  if (s.control === "beta"){
+    const bi = $("#betaInline");
+    if (bi) bi.textContent = state.beta.toFixed(2);
+  }
+
+  const showBig = !!s.big;
+  lesson.classList.toggle("nobig", !showBig);
+  if (showBig){
+    let label = s.bigLabel || "";
+    if (s.big === "f1multi") label = state.method[0].toUpperCase() + state.method.slice(1) + " F1";
+    $("#bigNum").textContent = bigValue(s.big);
+    $("#bigLabel").textContent = label;
+    $("#bigSub").textContent = s.big === "quiz" ? "" :
+      s.scene === "collapse" ? "P = " + fmt(state.demoP) + "  ·  R = " + fmt(state.demoR) :
+      s.scene === "cost" ? "cost ratio ×" + (state.cost < 1 ? state.cost.toFixed(2) : Math.round(state.cost)) :
+      s.scene === "multi" ? state.method + " average" :
+      s.scene === "cal" ? state.calMode + " model" :
+      "threshold " + state.t.toFixed(2);
+    $("#bigNum").style.color =
+      s.big === "recall" ? "var(--green)" :
+      (s.big === "f1" || s.big === "f1demo" || s.big === "f1multi" || s.big === "fbeta") ? "var(--violet)" :
+      s.big === "accuracy" ? "var(--gold)" : "var(--blue)";
+  }
+
+  $("#btnBack").style.visibility = state.i === 0 ? "hidden" : "";
+  $("#btnNext").textContent = s.final ? "Restart ↺" : "Next →";
+}
+
+/* ── field ──────────────────────────────────────────────── */
+function updateDots(){
+  const ds = activeDS();
+  const key = ds === DS.patients ? "patients" : "emails";
+  const els = dotsEls[key];
+  for (const el of els){
+    const s = parseFloat(el.getAttribute("data-s"));
+    const pos = el.getAttribute("data-pos") === "1";
+    const lit = s > state.t ? 1 : 0;
+    el.setAttribute("data-lit", lit);
+    el.setAttribute("data-state", pos ? (lit ? "tp" : "fn") : (lit ? "fp" : "tn"));
+  }
+  const line = $("#thrGroup");
+  line.setAttribute("transform", "translate(" + XSCORE(state.t).toFixed(1) + ",0)");
+  thrPillText.textContent = "threshold " + state.t.toFixed(2);
+}
+function cameraTo(target){
+  cancelAnimationFrame(state.camRAF);
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches){
+    state.cam = target.slice();
+    svg.setAttribute("viewBox", state.cam.map(v => v.toFixed(1)).join(" "));
+    return;
+  }
+  const from = state.cam.slice(), t0 = performance.now(), dur = 780;
+  const tick = now => {
+    const k = Math.min(1, (now - t0) / dur);
+    const e = 1 - Math.pow(1 - k, 3);
+    const cur = from.map((v,i) => v + (target[i] - v) * e);
+    state.cam = cur;
+    svg.setAttribute("viewBox", cur.map(v => v.toFixed(1)).join(" "));
+    if (k < 1) state.camRAF = requestAnimationFrame(tick);
+  };
+  state.camRAF = requestAnimationFrame(tick);
+}
+function renderField(){
+  const s = curStep();
+  const isField = s.scene === "field";
+  $("#dotsPatients").style.display = isField && state.dataset === "patients" ? "" : "none";
+  $("#dotsEmails").style.display = isField && state.dataset === "emails" ? "" : "none";
+  const showLine = isField && s.line !== false;
+  $("#thrGroup").style.display = showLine ? "" : "none";
+  $("#fieldStatic").style.opacity = showLine ? "" : ".9";
+
+  svg.setAttribute("data-focus", isField ? (s.focus === "positives" ? "pos" : (s.focus || "")) : "");
+  updateDots();
+
+  if (isField && s.camera && window.innerWidth > 1080){
+    const c = s.camera;
+    if (state.cam.join(",") !== c.join(",")) cameraTo(c);
+  } else if (!isField){
+    cancelAnimationFrame(state.camRAF);
+    if (state.cam.join(",") !== [0,0,W,H].join(",")){
+      state.cam = [0,0,W,H];
+      svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    }
+  } else {
+    if (state.cam.join(",") !== [0,0,W,H].join(",")) cameraTo([0,0,W,H]);
+  }
+
+  const note = Array.from(svg.querySelectorAll("text")).find(t => t.textContent && t.textContent.indexOf("one dot") === 0);
+  if (note) note.textContent = "one dot = one " + (state.dataset === "patients" ? "patient" : "email");
+}
+
+/* ── rail ───────────────────────────────────────────────── */
+function renderRail(){
+  const s = curStep();
+  const mode = s.rail || "matrix";
+  const m = met(activeDS(), state.t);
+  const ds = activeDS();
+
+  [railMatrix, railMetrics, railExtra].forEach(el => el.classList.toggle("hidden", mode !== "matrix"));
+  railPlain.classList.toggle("hidden", mode !== "plain");
+  railF1.classList.toggle("hidden", mode !== "f1");
+  railClasses.classList.toggle("hidden", mode !== "classes");
+  railQuiz.classList.toggle("hidden", mode !== "quiz");
+
+  railChip.textContent = mode === "classes" ? state.method :
+                         mode === "quiz" ? "3 questions" :
+                         (mode === "plain" || mode === "f1") ? "" :
+                         "t = " + state.t.toFixed(2);
+  railTitle.textContent = mode === "classes" ? "Averaging" :
+                          mode === "quiz" ? "Progress" :
+                          mode === "plain" ? "Before the line" :
+                          mode === "f1" ? "The harmonic mean" :
+                          "The four outcomes";
+  railSub.textContent = mode === "plain" ? "" :
+    mode === "classes" ? "Same model. Three ways to average." :
+    mode === "quiz" ? "Answers lock once you pick." :
+    mode === "f1" ? "Two scores, one number." :
+    (s.scene === "cal" ? "A score is a probability claim." :
+     s.scene === "cost" ? "Costs, not vibes, choose the cut." :
+     "Hover a cell to light up its dots.");
+
+  const set = (id, v) => { const e = $("#" + id); if (e) e.textContent = v; };
+  set("nTP", mode === "matrix" ? m.tp : "–");
+  set("nFN", mode === "matrix" ? m.fn : "–");
+  set("nFP", mode === "matrix" ? m.fp : "–");
+  set("nTN", mode === "matrix" ? m.tn : "–");
+  set("vP", fmt(m.p)); set("vR", fmt(m.r)); set("vF", fmt(m.f1));
+  $("#bP").style.width = (m.p || 0) * 100 + "%";
+  $("#bR").style.width = (m.r || 0) * 100 + "%";
+  $("#bF").style.width = (m.f1 || 0) * 100 + "%";
+
+  const extras = (s.extras || []).filter(k => ["acc","auc","prauc","ece","cost"].includes(k));
+  let html = "";
+  for (const k of extras){
+    let label = k, val = "—", col = "var(--gold)", bar = null;
+    if (k === "acc"){ label = "Accuracy"; val = fmt(m.acc); bar = m.acc; }
+    if (k === "auc"){ label = "ROC-AUC"; val = fmt(ds.auc); col = "var(--gold)"; bar = ds.auc; }
+    if (k === "prauc"){ label = "PR-AUC"; val = fmt(ds.prauc); col = "var(--violet)"; bar = ds.prauc; }
+    if (k === "ece"){ label = "Calibration error"; val = fmt(CAL[state.calMode].ece); col = "var(--rose)"; bar = CAL[state.calMode].ece * 4; }
+    if (k === "cost"){ label = "Expected cost / 1,000"; val = String(Math.round(1000 * (m.fn * state.cost + m.fp) / ds.n)); col = "var(--gold)"; }
+    html += '<div class="mrow mX"><div class="top"><span class="name">' + label + '</span>' +
+            '<span class="val" style="color:' + col + '">' + val + '</span></div>' +
+            (bar !== null ? '<div class="bar"><i style="width:' + clamp(bar,0,1) * 100 + "%;background:" + col + '"></i></div>' : '') +
+            '</div>';
+  }
+  railExtra.innerHTML = html;
+
+  if (mode === "f1"){
+    const f1 = 2 * state.demoP * state.demoR / Math.max(1e-9, state.demoP + state.demoR);
+    $("#f1Big").textContent = fmt(f1);
+    $("#f1Arith").textContent = fmt((state.demoP + state.demoR) / 2);
+    $("#f1Geo").textContent = fmt(Math.sqrt(state.demoP * state.demoR));
+    $("#f1Harm").textContent = fmt(f1);
+  }
+  if (mode === "classes"){
+    const mr = multiResults();
+    document.querySelectorAll(".method").forEach(b =>
+      b.classList.toggle("on", b.getAttribute("data-m") === state.method));
+    $("#comboF1").textContent = fmt(mr[state.method].f1);
+    $("#comboP").textContent = fmt(mr[state.method].p);
+    $("#comboR").textContent = fmt(mr[state.method].r);
+  }
+  if (mode === "quiz") renderQuizRail();
+
+  railNote.innerHTML = s.note || '<div class="k">Remember</div><p>Every metric is a ratio of the four cells.</p>';
+}
+
+function renderAll(){
+  renderHeader();
+  renderCard();
+  renderField();
+  renderRail();
+  renderScene();
+  buildControls();
+  updateHash();
+}
+
+/* ── scene rendering ────────────────────────────────────── */
+function renderScene(){
+  const s = curStep();
+  const isQuiz = s.scene === "quiz";
+  svg.style.display = isQuiz ? "none" : "";
+  quizEl.classList.toggle("hidden", !isQuiz);
+  ["field","pr","collapse","roc","cal","multi","cost"].forEach(n => {
+    const g = $("#scene-" + n);
+    if (g) g.style.display = (n === s.scene) ? "" : "none";
+  });
+  if (s.scene === "pr") renderPR();
+  if (s.scene === "roc") renderROC();
+  if (s.scene === "cal") renderCal();
+  if (s.scene === "collapse") renderCollapse();
+  if (s.scene === "multi") renderMulti();
+  if (s.scene === "cost") renderCost();
+  if (isQuiz) renderQuiz();
+}
+
+/* PR plane */
+function isoPathFor(F, beta){
+  const b2 = beta * beta, pts = [];
+  for (let i = 1; i <= 240; i++){
+    const P = i / 240;
+    const den = (1 + b2) * P - F;
+    if (den <= 1e-6) continue;
+    const R = F * b2 * P / den;
+    if (R >= 0 && R <= 1.0001) pts.push([R, P]);
+  }
+  pts.sort((a,b) => a[0] - b[0]);
+  return pts.map((q,i) => (i ? "L" : "M") + prx(q[0]).toFixed(1) + " " + pry(q[1]).toFixed(1)).join(" ");
+}
+function buildIso(el, beta){
+  let html = "";
+  [0.2,0.4,0.6,0.8].forEach(F => {
+    html += '<path d="' + isoPathFor(F, beta) + '" fill="none" stroke="rgba(192,132,252,.30)" stroke-width="1" stroke-dasharray="4 5"/>';
+    const label = (Math.abs(beta - 1) < 1e-6 ? "F1 " : "F\u03b2 ") + F.toFixed(1);
+    html += '<text x="' + (prx(F) + 7) + '" y="' + (pry(F) - 6) + '" fill="rgba(192,132,252,.75)" font-size="9.5" font-family="SF Mono,Menlo,monospace">' + label + '</text>';
+  });
+  el.innerHTML = html;
+}
+function renderPR(){
+  const s = curStep(), ds = activeDS(), m = met(ds, state.t);
+  const curveEl = $("#prCurve");
+  if (curveEl.dataset.key !== ds.name){
+    const pts = ds.curve.filter(x => x.p !== null).map(x => [x.r, x.p]).sort((a,b) => a[0] - b[0]);
+    const d = pts.map((q,i) => (i ? "L" : "M") + prx(q[0]).toFixed(1) + " " + pry(q[1]).toFixed(1)).join(" ");
+    curveEl.setAttribute("d", d);
+    curveEl.dataset.key = ds.name;
+    const len = curveEl.getTotalLength();
+    curveEl.style.strokeDasharray = len;
+    curveEl.style.strokeDashoffset = len;
+  }
+  const ghost = s.curve === "ghost";
+  curveEl.style.transition = "opacity .45s ease, stroke-dashoffset .9s cubic-bezier(.22,1,.36,1)";
+  curveEl.style.opacity = ghost ? .16 : (s.curve ? 1 : 0);
+  if (s.curve) curveEl.style.strokeDashoffset = 0;
+
+  const isoEl = $("#prIso");
+  isoEl.style.display = s.iso ? "" : "none";
+  if (s.iso){
+    const key = "iso-" + state.beta.toFixed(2);
+    if (isoEl.dataset.key !== key){ buildIso(isoEl, state.beta); isoEl.dataset.key = key; }
+  }
+
+  const pt = $("#prPoint");
+  if (m.p === null){ pt.style.display = "none"; }
+  else {
+    pt.style.display = "";
+    const x = prx(m.r), y = pry(m.p);
+    $("#prDot").setAttribute("cx", x.toFixed(1));
+    $("#prDot").setAttribute("cy", y.toFixed(1));
+    const gx = $("#prGuideX"), gy = $("#prGuideY");
+    gx.setAttribute("x1", x); gx.setAttribute("x2", x);
+    gx.setAttribute("y1", y); gx.setAttribute("y2", PR.B);
+    gy.setAttribute("x1", PR.L); gy.setAttribute("x2", x);
+    gy.setAttribute("y1", y); gy.setAttribute("y2", y);
+    const tip = $("#prTip");
+    const right = x > PR.R - 130;
+    tip.setAttribute("x", x + (right ? -14 : 14));
+    tip.setAttribute("text-anchor", right ? "end" : "start");
+    tip.setAttribute("y", y - 12);
+    tip.textContent = "P " + fmt(m.p) + " \u00b7 R " + fmt(m.r);
+  }
+  $("#prCorner").textContent = (ds.name === "patients" ? "patients \u00b7 n = 420" : "emails \u00b7 n = 1,000");
+}
+
+/* collapse demo */
+function renderCollapse(){
+  const p = state.demoP, r = state.demoR;
+  const bw = 640;
+  $("#cbP").setAttribute("width", (p * bw).toFixed(1));
+  $("#cbR").setAttribute("width", (r * bw).toFixed(1));
+  $("#cbPv").textContent = fmt(p);
+  $("#cbRv").textContent = fmt(r);
+  $("#cArithV").textContent = fmt((p + r) / 2);
+  const f1 = 2 * p * r / Math.max(1e-9, p + r);
+  $("#cHarmV").textContent = fmt(f1);
+}
+
+/* ROC */
+function renderROC(){
+  const s = curStep(), ds = activeDS(), m = met(ds, state.t);
+  const curveEl = $("#rocCurve");
+  if (curveEl.dataset.key !== ds.name){
+    const pts = [[0,0]].concat(ds.curve.map(x => [x.fpr, x.tpr])).concat([[1,1]]).sort((a,b) => a[0] - b[0]);
+    const d = pts.map((q,i) => (i ? "L" : "M") + rcx(q[0]).toFixed(1) + " " + rcy(q[1]).toFixed(1)).join(" ");
+    curveEl.setAttribute("d", d);
+    $("#rocArea").setAttribute("d", d + " L " + rcx(1) + " " + rcy(0) + " L " + rcx(0) + " " + rcy(0) + " Z");
+    curveEl.dataset.key = ds.name;
+  }
+  const fpr = (m.fp + m.tn) ? m.fp / (m.fp + m.tn) : 0;
+  $("#rocDot").setAttribute("cx", rcx(fpr).toFixed(1));
+  $("#rocDot").setAttribute("cy", rcy(m.r).toFixed(1));
+  $("#rocAuc").textContent = fmt(ds.auc);
+  $("#rocPairs").style.display = s.pairs ? "" : "none";
+}
+
+/* calibration */
+function renderCal(){
+  const d = CAL[state.calMode];
+  const key = state.calMode;
+  const lineEl = $("#calLine"), dotsEl = $("#calDots");
+  if (dotsEl.dataset.key !== key){
+    let line = "", dots = "";
+    d.p.forEach((p, i) => {
+      const x = clx(p), y = cly(d.obs[i]);
+      line += (i ? "L" : "M") + x.toFixed(1) + " " + y.toFixed(1);
+      dots += '<circle cx="' + x + '" cy="' + y + '" r="' + (4.5 + d.n[i] / 90).toFixed(1) + '" fill="rgba(110,168,254,.9)" stroke="#0B0D10" stroke-width="1.5"/>';
+    });
+    lineEl.setAttribute("d", line);
+    dotsEl.innerHTML = dots;
+    dotsEl.dataset.key = key;
+  }
+  $("#calDots").style.opacity = key === "calibrated" ? "1" : ".95";
+}
+
+/* multiclass */
+function renderMulti(){
+  const mr = multiResults();
+  mr.rows.forEach((c, i) => {
+    const p = c.p, r = c.r;
+    $("#mp" + i).setAttribute("width", (p * 600).toFixed(1));
+    $("#mr" + i).setAttribute("width", (r * 600).toFixed(1));
+    $("#mpv" + i).textContent = fmt(p);
+    $("#mrv" + i).textContent = fmt(r);
+    $("#ms" + i).textContent = "support " + state.supports[i] + "  \u00b7  f1 " + fmt(c.f1);
+  });
+}
+
+/* cost */
+function niceStep(raw){
+  const p = Math.pow(10, Math.floor(Math.log10(Math.max(raw, 1e-9))));
+  const f = raw / p;
+  const nf = f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10;
+  return nf * p;
+}
+function renderCost(){
+  const ds = activeDS(), cfn = state.cost;
+  const data = costData(ds, cfn);
+  const rawMax = Math.max.apply(null, data.pts.map(p => p.cost)) || 1;
+  const step = niceStep(rawMax / 4);
+  const yMax = Math.ceil(rawMax * 1.06 / step) * step;
+  const cov = v => CO.B - (v / yMax) * (CO.B - CO.T);
+
+  const key = ds.name + "-" + cfn.toFixed(3) + "-" + yMax;
+  const curveEl = $("#costCurve");
+  if (curveEl.dataset.key !== key){
+    curveEl.setAttribute("d", data.pts.map((p,i) =>
+      (i ? "L" : "M") + cox(p.t).toFixed(1) + " " + cov(p.cost).toFixed(1)).join(" "));
+    curveEl.dataset.key = key;
+
+    let grid = "";
+    for (let v = 0; v <= yMax + 1e-6; v += step){
+      const y = cov(v);
+      grid += '<line x1="' + CO.L + '" y1="' + y.toFixed(1) + '" x2="' + CO.R + '" y2="' + y.toFixed(1) + '" stroke="rgba(255,255,255,.045)"/>';
+      grid += '<text x="' + (CO.L - 12) + '" y="' + (y + 3.5).toFixed(1) + '" fill="#5E6673" font-size="9.5" font-family="SF Mono,Menlo,monospace" text-anchor="end">' + Math.round(v) + '</text>';
+    }
+    for (let i = 0; i <= 5; i++){
+      const v = i / 5;
+      grid += '<line x1="' + cox(v) + '" y1="' + CO.T + '" x2="' + cox(v) + '" y2="' + CO.B + '" stroke="rgba(255,255,255,.04)"/>';
+      grid += '<text x="' + cox(v) + '" y="' + (CO.B + 26) + '" fill="#5E6673" font-size="9.5" font-family="SF Mono,Menlo,monospace" text-anchor="middle">' + v.toFixed(1) + '</text>';
+    }
+    $("#costGrid").innerHTML = grid;
+  }
+
+  const cAt = t => {
+    let best = data.pts[0], bd = 1e9;
+    for (const p of data.pts){ const d = Math.abs(p.t - t); if (d < bd){ bd = d; best = p; } }
+    return best;
+  };
+  const now = cAt(state.t);
+  $("#costNowLine").setAttribute("x1", cox(state.t)); $("#costNowLine").setAttribute("x2", cox(state.t));
+  $("#costDot").setAttribute("cx", cox(state.t)); $("#costDot").setAttribute("cy", cov(now.cost));
+  $("#costNowTxt").setAttribute("x", cox(state.t) + 8); $("#costNowTxt").setAttribute("y", CO.T + 16);
+  $("#costNowTxt").textContent = "now " + fmt(state.t);
+
+  $("#costOptLine").setAttribute("x1", cox(data.optT)); $("#costOptLine").setAttribute("x2", cox(data.optT));
+  $("#costOpt").setAttribute("cx", cox(data.optT)); $("#costOpt").setAttribute("cy", cov(data.min));
+  $("#costOptTxt").setAttribute("x", cox(data.optT) + 8); $("#costOptTxt").setAttribute("y", CO.B - 12);
+  $("#costOptTxt").textContent = "best " + fmt(data.optT);
+}
+
+/* random-pair animation */
+function stopPairs(){
+  if (state.pairTimer){ clearInterval(state.pairTimer); state.pairTimer = null; }
+}
+function startPairs(){
+  stopPairs();
+  const posPts = DS.patients.pts.filter(p => p.pos);
+  const negPts = DS.patients.pts.filter(p => !p.pos);
+  let correct = 0, total = 0;
+  const sick = $("#pairSick"), ham = $("#pairHam");
+  const verdict = $("#pairVerdict"), counter = $("#pairCount");
+  const show = () => {
+    if (total >= 28){
+      stopPairs();
+      verdict.setAttribute("fill", "#8FBCFF");
+      verdict.textContent = "\u2248 AUC " + fmt(correct / total);
+      counter.textContent = correct + " / " + total;
+      return;
+    }
+    const sp = posPts[Math.floor(Math.random() * posPts.length)].s;
+    const hn = negPts[Math.floor(Math.random() * negPts.length)].s;
+    const ok = sp > hn;
+    if (ok) correct++;
+    total++;
+    sick.setAttribute("cx", (130 + sp * 870).toFixed(1));
+    ham.setAttribute("cx", (130 + hn * 870).toFixed(1));
+    verdict.setAttribute("fill", ok ? "#7BEBA0" : "#FB8DA0");
+    verdict.textContent = ok ? "sick scored higher  \u2713" : "healthy scored higher  \u2717";
+    counter.textContent = correct + " / " + total;
+  };
+  show();
+  state.pairTimer = setInterval(show, 520);
+}
+
+/* ── controls ───────────────────────────────────────────── */
+function presetChips(names, attr){
+  return (names || []).map(n => {
+    const labels = {
+      f1:"max F1", recall85:"recall \u2265 0.85", prec70:"precision \u2265 0.70",
+      beta2:"F2 \u00b7 recall-heavy", beta05:"F0.5 \u00b7 precision-heavy",
+      screen:"screening", spam:"spam"
+    };
+    return '<button class="chip" data-' + attr + '="' + n + '">' + (labels[n] || n) + '</button>';
+  }).join("");
+}
+function targetFor(name){
+  const rows = activeDS().curve;
+  if (name === "f1"){
+    let best = rows[0], bv = -1;
+    for (const r of rows){
+      if (r.p !== null){
+        const f = 2 * r.p * r.r / (r.p + r.r);
+        if (f > bv){ bv = f; best = r; }
+      }
+    }
+    return best.t;
+  }
+  if (name === "recall85"){
+    let cand = null;
+    for (const r of rows) if (r.r >= .85) cand = r;
+    return cand ? cand.t : .5;
+  }
+  if (name === "prec70"){
+    let cand = null, br = -1;
+    for (const r of rows){
+      if (r.p !== null && r.p >= .70 && r.r > br){ br = r.r; cand = r; }
+    }
+    return cand ? cand.t : .5;
+  }
+  return .5;
+}
+function cToV(c){ return Math.log(c / .05) / Math.log(600); }
+function vToC(v){ return .05 * Math.pow(600, v); }
+
+function buildControls(){
+  const s = curStep();
+  const type = s.control || "threshold";
+  controlsEl.innerHTML = "";
+  if (type === "none" || s.scene === "quiz"){
+    controlsEl.classList.add("hidden");
+    return;
+  }
+  controlsEl.classList.remove("hidden");
+
+  if (type === "threshold"){
+    controlsEl.innerHTML =
+      '<span class="ctrl-label">threshold</span>' +
+      '<input id="tRange" type="range" min="0.01" max="1" step="0.01" value="' + state.t + '" aria-label="decision threshold">' +
+      '<span class="ctrl-val" id="tVal">' + state.t.toFixed(2) + '</span>' +
+      (s.presets ? '<div class="chips">' + presetChips(s.presets, "preset") + '</div>' : "");
+    $("#tRange").addEventListener("input", e => setT(parseFloat(e.target.value)));
+    controlsEl.querySelectorAll("[data-preset]").forEach(b =>
+      b.addEventListener("click", () => animateT(targetFor(b.getAttribute("data-preset")))));
+  }
+
+  if (type === "beta"){
+    controlsEl.innerHTML =
+      '<span class="ctrl-label">\u03b2</span>' +
+      '<input class="beta" id="betaRange" type="range" min="0.5" max="2" step="0.05" value="' + state.beta + '" aria-label="beta">' +
+      '<span class="ctrl-val" id="betaVal">' + state.beta.toFixed(2) + '</span>' +
+      '<div class="chips">' + presetChips(s.presets, "beta") +
+      '<button class="chip" data-beta="1">F1</button></div>';
+    $("#betaRange").addEventListener("input", e => {
+      state.beta = parseFloat(e.target.value);
+      $("#betaVal").textContent = state.beta.toFixed(2);
+      softUpdate();
+    });
+    controlsEl.querySelectorAll("[data-beta]").forEach(b =>
+      b.addEventListener("click", () => {
+        const raw = b.getAttribute("data-beta");
+        state.beta = raw === "beta2" ? 2 : raw === "beta05" ? 0.5 : parseFloat(raw);
+        $("#betaRange").value = state.beta;
+        $("#betaVal").textContent = state.beta.toFixed(2);
+        controlsEl.querySelectorAll("[data-beta]").forEach(x =>
+          x.classList.toggle("on", Math.abs(parseFloat(
+            (x.getAttribute("data-beta") === "beta2") ? 2 :
+            (x.getAttribute("data-beta") === "beta05") ? 0.5 :
+            x.getAttribute("data-beta")) - state.beta) < 1e-6));
+        softUpdate();
+      }));
+  }
+
+  if (type === "collapse"){
+    controlsEl.innerHTML =
+      '<div class="slider-mini"><span style="color:var(--blue)">P</span>' +
+      '<input class="p1" id="demoP" type="range" min="0" max="1" step="0.01" value="' + state.demoP + '">' +
+      '<output id="demoPv">' + state.demoP.toFixed(2) + '</output></div>' +
+      '<div class="slider-mini"><span style="color:var(--green)">R</span>' +
+      '<input class="p2" id="demoR" type="range" min="0" max="1" step="0.01" value="' + state.demoR + '">' +
+      '<output id="demoRv">' + state.demoR.toFixed(2) + '</output></div>' +
+      '<button class="chip" id="trapBtn">the trap: P = 1, R = 0</button>';
+    const bind = (id, key, out) => {
+      $("#" + id).addEventListener("input", e => {
+        state[key] = parseFloat(e.target.value);
+        $("#" + out).textContent = state[key].toFixed(2);
+        softUpdate();
+      });
+    };
+    bind("demoP", "demoP", "demoPv");
+    bind("demoR", "demoR", "demoRv");
+    $("#trapBtn").addEventListener("click", () => {
+      state.demoP = 1; state.demoR = 0;
+      $("#demoP").value = 1; $("#demoR").value = 0;
+      $("#demoPv").textContent = "1.00"; $("#demoRv").textContent = "0.00";
+      softUpdate();
+    });
+  }
+
+  if (type === "cost"){
+    controlsEl.innerHTML =
+      '<span class="ctrl-label">price of a miss</span>' +
+      '<input class="cost" id="costRange" type="range" min="0" max="1" step="0.005" value="' + cToV(state.cost) + '">' +
+      '<span class="ctrl-val" id="costVal">\u00d7' + (state.cost < 1 ? state.cost.toFixed(2) : Math.round(state.cost)) + '</span>' +
+      (s.presets ? '<div class="chips">' + presetChips(s.presets, "costpreset") + '</div>' : "");
+    $("#costRange").addEventListener("input", e => {
+      state.cost = vToC(parseFloat(e.target.value));
+      state.costPreset = null;
+      $("#costVal").textContent = "\u00d7" + (state.cost < 1 ? state.cost.toFixed(2) : Math.round(state.cost));
+      markCostPresets();
+      softUpdate();
+    });
+    controlsEl.querySelectorAll("[data-costpreset]").forEach(b =>
+      b.addEventListener("click", () => {
+        const p = b.getAttribute("data-costpreset");
+        if (p === "screen"){ state.dataset = "patients"; state.cost = 20; state.costPreset = "screen"; }
+        else { state.dataset = "emails"; state.cost = .1; state.costPreset = "spam"; }
+        $("#costRange").value = cToV(state.cost);
+        $("#costVal").textContent = "\u00d7" + (state.cost < 1 ? state.cost.toFixed(2) : Math.round(state.cost));
+        markCostPresets();
+        softUpdate();
+      }));
+    markCostPresets();
+  }
+
+  if (type === "supports"){
+    const names = MULTI.classes.map(c => c.name);
+    const cols = ["var(--gold)","var(--violet)","var(--blue)"];
+    controlsEl.innerHTML = '<div class="supro">' + names.map((n, i) =>
+      '<div class="supcell">' +
+        '<div class="suplabel" style="color:' + cols[i] + '">' + n +
+          ' <b id="supv' + i + '">' + state.supports[i] + '</b></div>' +
+        '<input class="s' + (i + 1) + '" data-sup="' + i + '" type="range" min="100" max="800" step="10" value="' + state.supports[i] + '">' +
+      '</div>').join("") + '</div>';
+    controlsEl.querySelectorAll("[data-sup]").forEach(inp =>
+      inp.addEventListener("input", e => {
+        const i = parseInt(e.target.getAttribute("data-sup"), 10);
+        state.supports[i] = parseInt(e.target.value, 10);
+        $("#supv" + i).textContent = e.target.value;
+        softUpdate();
+      }));
+  }
+
+  if (type === "calib"){
+    controlsEl.innerHTML =
+      '<span class="ctrl-label">the model is</span>' +
+      '<div class="chips">' +
+      '<button class="chip' + (state.calMode === "overconfident" ? " on" : "") + '" data-cal="overconfident">overconfident</button>' +
+      '<button class="chip' + (state.calMode === "calibrated" ? " on" : "") + '" data-cal="calibrated">calibrated</button>' +
+      '</div>';
+    controlsEl.querySelectorAll("[data-cal]").forEach(b =>
+      b.addEventListener("click", () => {
+        state.calMode = b.getAttribute("data-cal");
+        controlsEl.querySelectorAll("[data-cal]").forEach(x =>
+          x.classList.toggle("on", x.getAttribute("data-cal") === state.calMode));
+        softUpdate();
+      }));
+  }
+}
+function markCostPresets(){
+  controlsEl.querySelectorAll("[data-costpreset]").forEach(b =>
+    b.classList.toggle("on", b.getAttribute("data-costpreset") === state.costPreset));
+}
+
+/* ── threshold updates ──────────────────────────────────── */
+function setT(v){
+  state.t = clamp(v, 0, 1);
+  const r = $("#tRange");
+  if (r) r.value = state.t;
+  const vv = $("#tVal");
+  if (vv) vv.textContent = state.t.toFixed(2);
+  updateDots();
+  const sc = curStep().scene;
+  if (sc === "pr" || sc === "roc") renderScene();
+  renderRail();
+  renderCard();
+}
+function animateT(target){
+  const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce){ setT(target); return; }
+  const from = state.t, t0 = performance.now(), dur = 460;
+  const tick = now => {
+    const k = Math.min(1, (now - t0) / dur);
+    const e = 1 - Math.pow(1 - k, 3);
+    setT(from + (target - from) * e);
+    if (k < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+function softUpdate(){
+  renderCard();
+  renderRail();
+  renderScene();
+}
+
+/* ── quiz ───────────────────────────────────────────────── */
+function renderQuiz(){
+  const s = curStep();
+  if (s.final){ renderQuizFinal(); return; }
+  const q = QUIZ[s.q], ans = state.quiz[s.q];
+  quizEl.innerHTML =
+    '<div class="quizCard">' +
+      '<div class="qhead">Question ' + (s.q + 1) + ' of 3</div>' +
+      '<h2 class="qtext">' + q.q + '</h2>' +
+      '<div id="qopts"></div>' +
+      '<div id="qfb"></div>' +
+    '</div>';
+  const wrap = $("#qopts");
+  q.opts.forEach((o, i) => {
+    const b = document.createElement("button");
+    b.className = "opt";
+    b.innerHTML = '<span class="key">' + "ABC"[i] + '</span>' + o.t;
+    if (ans !== null){
+      b.disabled = true;
+      if (i === ans) b.classList.add(o.ok ? "ok" : "no");
+      if (o.ok && i !== ans) b.classList.add("ok");
+    } else {
+      b.addEventListener("click", () => {
+        if (state.quiz[s.q] !== null) return;
+        state.quiz[s.q] = i;
+        renderQuiz();
+        renderRail();
+      });
+    }
+    wrap.appendChild(b);
+  });
+  if (ans !== null){
+    $("#qfb").innerHTML = '<div class="feedback">' + q.opts[ans].fb + '</div>';
+  }
+}
+function renderQuizFinal(){
+  const score = state.quiz.filter((a, i) => a !== null && QUIZ[i].opts[a].ok).length;
+  let recap = "";
+  QUIZ.forEach((q, i) => {
+    const a = state.quiz[i];
+    const ok = a !== null && q.opts[a].ok;
+    const correct = q.opts.find(o => o.ok).t;
+    recap += '<div class="recapRow"><span class="mk" style="color:' + (ok ? "var(--green)" : "var(--rose)") + '">' +
+      (ok ? "\u2713" : "\u2717") + '</span><span>' + (a === null ? "Not answered" : q.opts[a].t) +
+      (ok ? "" : '<br><span style="color:#7E8794">Correct: ' + correct + '</span>') + '</span></div>';
+  });
+  quizEl.innerHTML =
+    '<div class="quizCard">' +
+      '<div class="qhead">Chapter 13 \u00b7 Result</div>' +
+      '<h2 class="qtext">You scored ' + score + ' / 3' + (score === 3 ? " \u2014 nice." : "") + '</h2>' +
+      '<div class="recap">' + recap + '</div>' +
+      '<div class="rail-sub">Use <b style="color:#C9D0DB;font-weight:400">Restart</b> below to try again.</div>' +
+    '</div>';
+}
+function renderQuizRail(){
+  const score = state.quiz.filter((a, i) => a !== null && QUIZ[i].opts[a].ok).length;
+  const dots = document.querySelectorAll("#quizDots i");
+  dots.forEach((d, i) => {
+    d.className = "";
+    if (state.quiz[i] !== null) d.classList.add(QUIZ[i].opts[state.quiz[i]].ok ? "ok" : "no");
+  });
+  $("#quizScore").textContent = score + "/3";
+}
+
+/* ── navigation ─────────────────────────────────────────── */
+function applyDefaults(s, prevCh){
+  state.dataset = s.dataset || "patients";
+  if (s.t !== undefined) state.t = s.t;
+  else if (s.ch !== prevCh) state.t = .45;
+  if (s.cost !== undefined){ state.cost = s.cost; state.costPreset = "screen"; }
+  if (s.demoP !== undefined) state.demoP = s.demoP;
+  if (s.demoR !== undefined) state.demoR = s.demoR;
+  if (s.ch === 11 && s.stepInCh === 0) state.method = "macro";
+  if (s.ch === 11 && s.stepInCh === 2) state.method = "weighted";
+  if (s.ch === 10 && s.stepInCh === 0) state.calMode = "overconfident";
+}
+function updateHash(){
+  const s = curStep(), h = "#" + s.ch + "." + (s.stepInCh + 1);
+  try {
+    if (location.hash !== h) history.replaceState(null, "", h);
+  } catch (e) { /* file:// in some browsers forbids replaceState */ }
+}
+function go(i){
+  i = clamp(i, 0, STEPS.length - 1);
+  const prevCh = STEPS[state.i].ch;
+  const s = STEPS[i];
+  state.i = i;
+  stopPairs();
+  applyDefaults(s, prevCh);
+  renderAll();
+  if (s.pairs) startPairs();
+}
+function next(){
+  if (curStep().final){
+    state.quiz = [null, null, null];
+    go(STEPS.findIndex(x => x.ch === 13));
+    return;
+  }
+  go(state.i + 1);
+}
+function prev(){ go(state.i - 1); }
+function parseHash(){
+  const m = location.hash.match(/^#(\d+)\.(\d+)$/);
+  if (!m) return 0;
+  const idx = STEPS.findIndex(s => s.ch === +m[1] && s.stepInCh === +m[2] - 1);
+  return idx >= 0 ? idx : 0;
+}
+
+/* ── events ─────────────────────────────────────────────── */
+$("#btnNext").addEventListener("click", next);
+$("#btnBack").addEventListener("click", prev);
+document.querySelectorAll(".method").forEach(b => {
+  b.addEventListener("click", () => {
+    state.method = b.getAttribute("data-m");
+    renderRail();
+    renderScene();
+    renderCard();
+  });
+});
+document.addEventListener("keydown", e => {
+  const tag = (e.target.tagName || "").toUpperCase();
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  if (e.key === "ArrowRight"){ e.preventDefault(); next(); }
+  else if (e.key === "ArrowLeft"){ e.preventDefault(); prev(); }
+  else if (e.key === " " && tag !== "BUTTON"){ e.preventDefault(); next(); }
+});
+window.addEventListener("hashchange", () => go(parseHash()));
+
+/* ── init ───────────────────────────────────────────────── */
+go(parseHash());
+})();
+
+</script>
+</body>
+</html>
