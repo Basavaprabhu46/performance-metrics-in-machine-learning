@@ -5,7 +5,7 @@
 **A 3Blue1Brown-style interactive explainer for precision, recall, F1, ROC-AUC, calibration, and the cost of mistakes.**
 
 <p>
-  <a href="https://basavaprabhu46.github.io/where-do-you-draw-the-line/"><img src="https://img.shields.io/badge/Live_Demo-basavaprabhu46.github.io-6EA8FE?style=for-the-badge&logo=githubpages&logoColor=white" alt="Live Demo"></a>
+  <a href="https://basavaprabhu46.github.io/performance-metrics-in-machine-learning/"><img src="https://img.shields.io/badge/Live_Demo-basavaprabhu46.github.io-6EA8FE?style=for-the-badge&logo=githubpages&logoColor=white" alt="Live Demo"></a>
   <img src="https://img.shields.io/badge/Build-Single_File_(Zero_Dependencies)-4ADE80?style=for-the-badge" alt="Single File">
   <img src="https://img.shields.io/badge/Offline-100%25_Local-C084FC?style=for-the-badge" alt="100% Offline">
   <img src="https://img.shields.io/badge/Story-13_Chapters_·_42_Steps-FBBF24?style=for-the-badge" alt="13 Chapters, 42 Steps">
@@ -144,14 +144,14 @@ Moving the threshold has opposite real-world consequences in each world. In Chap
 
 ### Option 1: Live in your browser
 Open the GitHub Pages deployment:  
-👉 **[https://basavaprabhu46.github.io/where-do-you-draw-the-line/](https://basavaprabhu46.github.io/where-do-you-draw-the-line/)**
+👉 **[https://basavaprabhu46.github.io/performance-metrics-in-machine-learning/](https://basavaprabhu46.github.io/performance-metrics-in-machine-learning/)**
 
 ### Option 2: Run locally (Zero install)
 Just clone and double-click `index.html`:
 
 ```sh
-git clone https://github.com/Basavaprabhu46/where-do-you-draw-the-line.git
-cd where-do-you-draw-the-line
+git clone https://github.com/Basavaprabhu46/performance-metrics-in-machine-learning.git
+cd performance-metrics-in-machine-learning
 open index.html
 ```
 
@@ -177,7 +177,7 @@ python3 -m http.server 8000
 ## Project Structure
 
 ```
-where-do-you-draw-the-line/
+performance-metrics-in-machine-learning/
 ├── index.html              # The entire application (self-contained)
 ├── README.md               # Documentation and visual guide
 ├── .gitignore              # Ignores local OS files and temp captures
